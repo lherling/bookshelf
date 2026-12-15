@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My bookshelf</title>
+<meta name="description" content="A personal reading tracker drawn as a walnut bookcase.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Manrope:wght@400;500;600;700&family=Oswald:wght@500&family=Bebas+Neue&family=Libre+Franklin:wght@300;700&family=Playfair+Display:wght@700&family=Courier+Prime:wght@700&family=Abril+Fatface&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+ <div>
+  <h1>My bookshelf</h1>
+  <p id="stats"></p>
+ </div>
+ <div class="tools">
+  <input id="q" type="search" placeholder="Find on my shelves" aria-label="Find on my shelves">
+  <select id="sort" aria-label="Sort the Read shelf">
+   <option value="finished">Recently finished</option>
+   <option value="rating">Highest rated</option>
+   <option value="author">Author</option>
+   <option value="title">Title</option>
+  </select>
+  <button class="btn pri" id="add">Add a book</button>
+ </div>
+</header>
+<main id="wall"><div class="case" id="case"></div></main>
+<footer>
+ <p class="note">Your shelf is saved in this browser. Export a backup now and then, and use it to move your shelf to another device.</p>
+ <button class="btn" id="exp">Export backup</button>
+ <label class="btn" for="imp">Import backup or Goodreads export</label><input type="file" id="imp" accept=".json,.csv,application/json,text/csv">
+ <button class="link" id="clr" hidden>Remove the starter books</button>
+</footer>
+
+<dialog id="bd"><div class="dlg">
+ <div><div class="cov" id="bcov"></div>
+  <div class="covacts"><button class="link" id="balt">Try another cover</button><label>Upload a cover<input type="file" id="bfile" accept="image/*"></label></div>
+ </div>
+ <div>
+  <h3 id="bt"></h3><p class="meta" id="bm"></p>
+  <div class="seg" id="bs" role="group" aria-label="Shelf">
+   <button data-v="read">Read</button><button data-v="reading">Reading</button><button data-v="want">Want to read</button>
+  </div>
+  <div class="fld" id="rf"><label class="f" id="rl">Your rating</label>
+   <div class="stars" id="stars" role="slider" tabindex="0" aria-labelledby="rl" aria-valuemin="0" aria-valuemax="5">★★★★★<span>★★★★★</span></div><span class="rv"><span id="rvt"></span> <button class="link" id="rclr">Clear</button></span>
+  </div>
+  <div class="fld" id="ff"><label class="f" for="bfin">Finished</label><input type="month" id="bfin"></div>
+  <div class="fld"><label class="f" for="bn">Notes</label><textarea id="bn" placeholder="What stayed with you"></textarea></div>
+  <div class="acts"><button class="btn del" id="bdel">Remove from shelf</button><button class="btn pri" id="bok">Done</button></div>
+ </div>
+</div></dialog>
+
+<dialog id="ad"><div class="addw">
+ <h3>Add a book</h3>
+ <div class="seg" id="ashelf" role="group" aria-label="Add to shelf">
+  <button data-v="read">Read</button><button data-v="reading">Reading</button><button data-v="want" aria-pressed="true">Want to read</button>
+ </div>
+ <input id="sq" type="search" placeholder="Search by title, author or ISBN" aria-label="Search for a book" autocomplete="off">
+ <p class="note" id="sstat" aria-live="polite"></p>
+ <div id="sres"></div>
+ <div class="acts"><button class="link" id="mtog">Can't find it? Add it by hand</button><button class="btn" id="acn">Close</button></div>
+ <form id="manual" hidden>
+  <div class="grid2 fld">
+   <div><label class="f" for="mt">Title</label><input id="mt" required></div>
+   <div><label class="f" for="ma">Author</label><input id="ma"></div>
+  </div>
+  <div class="grid2 fld">
+   <div><label class="f" for="mp">Pages</label><input id="mp" type="number" min="1" inputmode="numeric" placeholder="300"></div>
+   <div><label class="f" for="mc">Cover image (optional)</label><input id="mc" type="file" accept="image/*"></div>
+  </div>
+  <button class="btn pri">Add to shelf</button>
+ </form>
+</div></dialog>
+<div id="toast" role="status"></div>
+<script src="seed.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
