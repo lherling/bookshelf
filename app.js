@@ -18,7 +18,9 @@ function save() {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const surname = a => (a || '').trim().split(/\s+/).pop() || '';
-const FONTS = 'obfflcpta'.split('');
+// spine typefaces, chosen to echo common cover lettering
+const FONTS = [['c', 'Classic serif'], ['i', 'Serif italic'], ['p', 'Bold serif'], ['d', 'Didone'], ['a', 'Fat display'], ['s', 'Slab'], ['f', 'Bold sans'], ['l', 'Light spaced'], ['g', 'Geometric'], ['k', 'Heavy sans'], ['o', 'Condensed'], ['b', 'Tall condensed'], ['t', 'Typewriter'], ['h', 'Handwritten']];
+const AUTO = 'obfflcpta'; // default guess for new books (unchanged, so existing spines keep their look)
 const PAL = [['#2f4858', '#e9dcc3'], ['#7b3f3a', '#f3e3cf'], ['#3e5a47', '#efe6d2'], ['#d8c7a3', '#3a2a1a'], ['#4a4063', '#ead9b8'], ['#1f2a36', '#d9b77a'], ['#b4553d', '#f6eadb'], ['#e9e2d3', '#7b3f3a']];
 const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const uid = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -117,6 +119,7 @@ async function search(q, limit = 12, signal) {
   } catch (e) { if (e.name === 'AbortError') throw e; return []; }
 }
 
+const fontOf = b => b.font || AUTO[hash(b.title) % AUTO.length];
 // ---------- shelves
 let S = 1;
 function item(b) {
@@ -128,7 +131,7 @@ function item(b) {
   }
   const hh = hash(b.id + b.title), c = b.bg ? b : fallbackColours(b);
   const w = Math.round(Math.min(58, Math.max(32, 24 + (b.pages || 300) / 22)) * S), h = Math.round((176 + hh % 26) * S);
-  const f = b.font || FONTS[hash(b.title) % FONTS.length];
+  const f = fontOf(b);
   return { w: w + 3, html: `<button class="sp f-${esc(f)}${cls}" data-id="${esc(b.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" style="width:${w}px;height:${h}px;--bg:${esc(c.bg)};--fg:${esc(c.fg)};font-size:${Math.round(Math.min(17, w * .42))}px"><span class="ti">${esc(b.title)}</span><span class="au">${esc(surname(b.author))}</span></button>` };
 }
 const SORTS = {
@@ -194,8 +197,17 @@ function openBook(id) {
   $('#bcov').innerHTML = coverHTML(cur, 'L'); $('#bt').textContent = cur.title;
   $('#bm').textContent = [cur.author, cur.year, cur.pages && cur.pages + ' pages'].filter(Boolean).join(' · ');
   $('#bn').value = cur.notes || ''; $('#bfin').value = cur.finished || '';
-  syncStatus(); setStars(cur.rating || 0); $('#bd').showModal();
+  syncStatus(); setStars(cur.rating || 0); fontPicker(); $('#bd').showModal();
 }
+function fontPicker() {
+  const b = cur, c = b.bg ? b : fallbackColours(b), f = fontOf(b), label = b.title.length > 16 ? b.title.slice(0, 15) + '…' : b.title;
+  const box = $('#fonts'); box.style.setProperty('--bg', c.bg); box.style.setProperty('--fg', c.fg);
+  box.innerHTML = FONTS.map(([k, n]) => `<button role="radio" aria-checked="${k === f}" data-f="${k}" class="f-${k}" title="${n}" aria-label="${n}">${esc(label)}</button>`).join('');
+}
+$('#fonts').addEventListener('click', e => {
+  const el = e.target.closest('[data-f]'); if (!el || !cur) return;
+  cur.font = el.dataset.f; fontPicker(); change();
+});
 function syncStatus() { for (const b of document.querySelectorAll('#bs button')) b.setAttribute('aria-pressed', b.dataset.v === cur.status); $('#rf').hidden = cur.status === 'want'; $('#ff').hidden = cur.status !== 'read'; }
 $('#bs').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v || !cur) return; cur.status = v; if (v === 'read' && !cur.finished) { cur.finished = thisMonth(); $('#bfin').value = cur.finished; } syncStatus(); change(); });
 const starsEl = $('#stars');
