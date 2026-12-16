@@ -36,7 +36,7 @@ function coverUrl(b, size = 'M') {
 function coverHTML(b, size) {
   const u = !b.noCover && coverUrl(b, size);
   const gc = `<div class="gc" style="--bg:${esc(b.bg || '#3a2516')};--fg:${esc(b.fg || '#f2e4cc')}">${esc(b.title)}<small>${esc(b.author)}</small></div>`;
-  return u ? `<img src="${esc(u)}" alt="Cover of ${esc(b.title)}" loading="lazy">` : gc;
+  return u ? `<img src="${esc(u)}" alt="Cover of ${esc(b.title)}" loading="lazy" crossorigin="anonymous">` : gc;
 }
 
 // ---------- spine colours, taken from the cover itself
@@ -52,6 +52,7 @@ const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.05
 const L = c => .2126 * lin(c[0]) + .7152 * lin(c[1]) + .0722 * lin(c[2]);
 const contrast = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 const sat = c => { const mx = Math.max(...c), mn = Math.min(...c); return mx ? (mx - mn) / mx : 0; };
+const lumHex = h => L([1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) || 0));
 const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
 function palette(img) {
   const W = 60, H = 90, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -105,6 +106,27 @@ async function fill(b) {
     else if (coverUrl(b, 'M')) b.retry = true; // probably a network hiccup: try again next visit
     else b.noCover = true;
 }
+// ---------- spine lettering cut from the cover (see lettering.js)
+const lq = []; let lbusy = false;
+function needLetter(b) {
+  if (b.letterTried || b.lpending || !b.bg || b.noCover || !coverUrl(b, 'L') || !window.Lettering) return;
+  b.lpending = true; lq.push(b.id); lpump();
+}
+async function lpump() {
+  if (lbusy) return; lbusy = true;
+  while (lq.length) {
+    progress();
+    const id = lq.shift(), b = books().find(x => x.id === id); if (!b) continue;
+    try {
+      const img = await loadImg(coverUrl(b, 'L'));
+      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (b.useLetter !== false) b.useLetter = true; } b.letterTried = true; }
+    } catch (e) { console.warn('lettering failed', b.title, e); b.letterTried = true; }
+    delete b.lpending; save(); soon();
+    if (cur === b) fontPicker();
+  }
+  lbusy = false; progress();
+}
+function progress() { const n = lq.length + (lbusy ? 1 : 0); $('#lprog').textContent = n ? `Matching spine lettering to covers: ${n} to go. You can keep using the shelf.` : ''; }
 let rT = 0; const soon = () => { clearTimeout(rT); rT = setTimeout(render, 200); };
 
 // ---------- Open Library search
@@ -132,6 +154,10 @@ function item(b) {
   const hh = hash(b.id + b.title), c = b.bg ? b : fallbackColours(b);
   const w = Math.round(Math.min(58, Math.max(32, 24 + (b.pages || 300) / 22)) * S), h = Math.round((176 + hh % 26) * S);
   const f = fontOf(b);
+  if (b.useLetter && b.letter) {
+    const lt = b.letter, afg = lumHex(lt.bg) > .45 ? '#1c1814' : '#f6f1e8';
+    return { w: w + 3, html: `<button class="sp lt f-${esc(f)}${cls}" data-id="${esc(b.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" style="width:${w}px;height:${h}px;--bg:${esc(lt.bg)};--fg:${afg};font-size:${Math.round(Math.min(17, w * .42))}px"><img class="lti" src="${esc(lt.title)}" alt="">${lt.author ? `<img class="lau" src="${esc(lt.author)}" alt="">` : `<span class="au">${esc(surname(b.author))}</span>`}</button>` };
+  }
   return { w: w + 3, html: `<button class="sp f-${esc(f)}${cls}" data-id="${esc(b.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" style="width:${w}px;height:${h}px;--bg:${esc(c.bg)};--fg:${esc(c.fg)};font-size:${Math.round(Math.min(17, w * .42))}px"><span class="ti">${esc(b.title)}</span><span class="au">${esc(surname(b.author))}</span></button>` };
 }
 const SORTS = {
@@ -167,11 +193,11 @@ function render() {
   $('#stats').innerHTML = `<b>${read.length}</b> read · <b>${read.filter(b => (b.finished || '').startsWith(yr)).length}</b> this year · average <b>${avg}</b> ★ · <b>${books().filter(b => b.status === 'want').length}</b> waiting`;
   $('#clr').hidden = !books().some(b => b.starter);
   filter();
-  for (const b of books()) need(b);
+  for (const b of books()) { need(b); needLetter(b); }
 }
 // shrink each spine's lettering until the whole title fits
 function fit() {
-  for (const t of document.querySelectorAll('.sp .ti')) {
+  for (const t of document.querySelectorAll('.sp:not(.lt) .ti')) {
     const sp = t.parentNode, au = t.nextElementSibling;
     let fs = parseFloat(getComputedStyle(sp).fontSize); t.style.fontSize = fs + 'px';
     let afs = fs * .62; au.style.fontSize = afs + 'px';
@@ -202,11 +228,66 @@ function openBook(id) {
 function fontPicker() {
   const b = cur, c = b.bg ? b : fallbackColours(b), f = fontOf(b), label = b.title.length > 16 ? b.title.slice(0, 15) + '…' : b.title;
   const box = $('#fonts'); box.style.setProperty('--bg', c.bg); box.style.setProperty('--fg', c.fg);
-  box.innerHTML = FONTS.map(([k, n]) => `<button role="radio" aria-checked="${k === f}" data-f="${k}" class="f-${k}" title="${n}" aria-label="${n}">${esc(label)}</button>`).join('');
+  const use = !!(b.useLetter && b.letter);
+  box.innerHTML = (b.letter ? `<button role="radio" aria-checked="${use}" data-f="cover" class="cvopt" title="From the cover" aria-label="Lettering from the cover" style="--bg:${esc(b.letter.bg)}"><img src="${esc(b.letter.title)}" alt=""></button>` : '')
+    + FONTS.map(([k, n]) => `<button role="radio" aria-checked="${!use && k === f}" data-f="${k}" class="f-${k}" title="${n}" aria-label="${n}">${esc(label)}</button>`).join('');
+  $('#lstat').textContent = b.letter ? '' : b.lpending ? 'Looking for the title on the cover…' : '';
 }
 $('#fonts').addEventListener('click', e => {
   const el = e.target.closest('[data-f]'); if (!el || !cur) return;
-  cur.font = el.dataset.f; fontPicker(); change();
+  if (el.dataset.f === 'cover') cur.useLetter = true; else { cur.font = el.dataset.f; cur.useLetter = false; }
+  fontPicker(); change();
+});
+$('#lauto').addEventListener('click', async () => {
+  if (!cur || !window.Lettering) return; const b = cur;
+  $('#lstat').textContent = 'Reading the cover… (the first time takes a few seconds)';
+  const img = await loadImg(coverUrl(b, 'L'));
+  const r = img && await Lettering.auto(img, b).catch(() => null);
+  b.letterTried = true;
+  if (r) { b.letter = r; b.useLetter = true; change(); if (cur === b) fontPicker(); }
+  else if (cur === b) $('#lstat').textContent = img ? "Couldn't find the title on this cover. Mark it yourself instead." : "Couldn't load this cover.";
+});
+
+// ---------- marking the lettering by hand
+let mk = null;
+async function startMark() {
+  const b = cur; if (!b) return;
+  const img = await loadImg(coverUrl(b, 'L'));
+  if (!img) return toast("Couldn't load this cover.");
+  if (cur !== b) return;
+  mk = { b, img, step: 'title', boxes: { title: [], author: [] } };
+  $('.dlg').classList.add('marking'); $('#mark').hidden = false;
+  $('#bcov').innerHTML = `<img src="${esc(img.src)}" alt="Cover of ${esc(b.title)}" crossorigin="anonymous"><div class="mk" id="mk"></div>`;
+  markStep();
+}
+function markStep() {
+  const n = mk.boxes[mk.step].length;
+  $('#mstep').textContent = mk.step === 'title' ? 'Drag a box around the title. If it runs over several lines, draw one box per line.' : "Now drag a box around the author's name, or skip this.";
+  $('#mnext').textContent = mk.step === 'title' ? 'Next: author' : n ? 'Done' : 'Skip';
+  $('#mnext').disabled = mk.step === 'title' && !n;
+  $('#mk').innerHTML = ['title', 'author'].flatMap(s => mk.boxes[s].map(r => `<div class="box${s === 'author' ? ' au' : ''}" style="left:${r.x0 * 100}%;top:${r.y0 * 100}%;width:${(r.x1 - r.x0) * 100}%;height:${(r.y1 - r.y0) * 100}%"></div>`)).join('');
+}
+function endMark() { mk = null; $('.dlg').classList.remove('marking'); $('#mark').hidden = true; if (cur) $('#bcov').innerHTML = coverHTML(cur, 'L'); }
+$('#lmark').addEventListener('click', startMark);
+$('#mcancel').addEventListener('click', endMark);
+$('#mundo').addEventListener('click', () => { if (!mk) return; const s = mk.boxes[mk.step]; if (s.length) s.pop(); else if (mk.step === 'author') mk.step = 'title'; markStep(); });
+$('#mnext').addEventListener('click', () => {
+  if (!mk) return;
+  if (mk.step === 'title') { mk.step = 'author'; return markStep(); }
+  const { b, img, boxes } = mk;
+  b.letter = Lettering.fromBoxes(img, boxes.title, boxes.author.length ? boxes.author : null, b);
+  b.useLetter = true; b.letterTried = true;
+  endMark(); fontPicker(); change();
+});
+$('#bcov').addEventListener('pointerdown', e => {
+  const area = e.target.closest('#mk'); if (!area || !mk) return;
+  e.preventDefault(); area.setPointerCapture(e.pointerId);
+  const rc = area.getBoundingClientRect(), fr = ev => ({ x: Math.min(1, Math.max(0, (ev.clientX - rc.left) / rc.width)), y: Math.min(1, Math.max(0, (ev.clientY - rc.top) / rc.height)) });
+  const s = fr(e), el = document.createElement('div'); el.className = 'box' + (mk.step === 'author' ? ' au' : ''); area.append(el);
+  let r = null;
+  const move = ev => { const p = fr(ev); r = { x0: Math.min(s.x, p.x), y0: Math.min(s.y, p.y), x1: Math.max(s.x, p.x), y1: Math.max(s.y, p.y) }; Object.assign(el.style, { left: r.x0 * 100 + '%', top: r.y0 * 100 + '%', width: (r.x1 - r.x0) * 100 + '%', height: (r.y1 - r.y0) * 100 + '%' }); };
+  const up = () => { area.removeEventListener('pointermove', move); area.removeEventListener('pointerup', up); area.removeEventListener('pointercancel', up); if (r && r.x1 - r.x0 > .02 && r.y1 - r.y0 > .01) mk.boxes[mk.step].push(r); markStep(); };
+  area.addEventListener('pointermove', move); area.addEventListener('pointerup', up); area.addEventListener('pointercancel', up);
 });
 function syncStatus() { for (const b of document.querySelectorAll('#bs button')) b.setAttribute('aria-pressed', b.dataset.v === cur.status); $('#rf').hidden = cur.status === 'want'; $('#ff').hidden = cur.status !== 'read'; }
 $('#bs').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v || !cur) return; cur.status = v; if (v === 'read' && !cur.finished) { cur.finished = thisMonth(); $('#bfin').value = cur.finished; } syncStatus(); change(); });
@@ -218,7 +299,7 @@ $('#bfin').addEventListener('change', e => { cur.finished = e.target.value; chan
 $('#bn').addEventListener('input', e => { cur.notes = e.target.value; save(); });
 $('#bok').addEventListener('click', () => $('#bd').close());
 $('#bd').addEventListener('click', e => { if (e.target === $('#bd')) $('#bd').close(); });
-$('#bd').addEventListener('close', () => { cur = null; });
+$('#bd').addEventListener('close', () => { if (mk) endMark(); cur = null; });
 $('#bdel').addEventListener('click', () => {
   if (!cur) return; const b = cur, btn = $('#bdel');
   if (btn.dataset.arm !== '1') { btn.dataset.arm = '1'; btn.textContent = 'Tap again to remove'; setTimeout(() => { btn.dataset.arm = ''; btn.textContent = 'Remove from shelf'; }, 3000); return; }
@@ -232,13 +313,13 @@ $('#balt').addEventListener('click', async () => {
   btn.textContent = 'Try another cover';
   if (!b.alts.length) return toast('No other covers found for this book.');
   const i = (b.alts.indexOf(b.coverId) + 1) % b.alts.length;
-  b.coverId = b.alts[i]; delete b.cover; delete b.noCover; delete b.bg;
+  b.coverId = b.alts[i]; delete b.cover; delete b.noCover; delete b.bg; delete b.letter; delete b.letterTried;
   if (cur === b) $('#bcov').innerHTML = coverHTML(b, 'L');
   change();
 });
 $('#bfile').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f || !cur) return;
-  Object.assign(cur, await readCover(f)); delete cur.noCover;
+  Object.assign(cur, await readCover(f)); delete cur.noCover; delete cur.letter; delete cur.letterTried;
   $('#bcov').innerHTML = coverHTML(cur, 'L'); e.target.value = ''; change();
 });
 // downscale an uploaded cover so it fits in browser storage
@@ -362,10 +443,18 @@ $('#clr').addEventListener('click', () => {
 $('#case').addEventListener('click', e => { const el = e.target.closest('[data-id]'); if (el) openBook(el.dataset.id); });
 $('#q').addEventListener('input', filter);
 $('#sort').addEventListener('change', render);
-for (const b of books()) { delete b.pending; if (b.retry) { delete b.retry; delete b.bg; } }
+for (const b of books()) {
+  delete b.pending; delete b.lpending; if (b.retry) { delete b.retry; delete b.bg; }
+  if (b.useLetter === undefined && !b.letter) {
+    const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
+    if (s) { b.letterTried = true; if (s.letter) { b.letter = s.letter; b.useLetter = !b.font || b.font === s.font; } }
+    else if (b.font) b.useLetter = false; // a typeface you picked yourself stays
+  }
+}
+save();
 // a cover that fails to load is swapped for a typeset one
 document.addEventListener('error', e => {
-  const img = e.target; if (img.tagName !== 'IMG') return;
+  const img = e.target; if (img.tagName !== 'IMG' || img.closest('.sp, #fonts')) return;
   if (img.closest('#sres')) { img.outerHTML = '<span class="ph"></span>'; return; }
   const host = img.closest('[data-id]') || (img.closest('#bcov') && cur ? { dataset: { id: cur.id } } : null); if (!host) return;
   const b = books().find(x => x.id === host.dataset.id); if (b) img.outerHTML = coverHTML({ ...b, cover: '', coverId: null, isbn: null });
