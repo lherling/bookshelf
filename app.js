@@ -18,7 +18,7 @@ function save() {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const surname = a => (a || '').trim().split(/\s+/).pop() || '';
-const AUTO = 'obfflcpta'; // default guess for new books (unchanged, so existing spines keep their look)
+const AUTO = 'obfmlcptnd'; // typefaces for typeset spines, picked per book
 const PAL = [['#2f4858', '#e9dcc3'], ['#7b3f3a', '#f3e3cf'], ['#3e5a47', '#efe6d2'], ['#d8c7a3', '#3a2a1a'], ['#4a4063', '#ead9b8'], ['#1f2a36', '#d9b77a'], ['#b4553d', '#f6eadb'], ['#e9e2d3', '#7b3f3a']];
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // tidy any date into YYYY-MM (or YYYY) so the shelf sorts properly
@@ -87,13 +87,20 @@ function palette(img) {
   }
   let fg = best ? best.c : [246, 241, 232];
   if (contrast(fg, bg) < 3.2) fg = L(bg) < .25 ? [246, 241, 232] : [28, 24, 20];
-  return { bg: hex(bg), fg: hex(fg) };
+  // a third colour for the head cap and the thin bands: the most vivid one that stands apart from the spine
+  let ac = null;
+  for (const e of all) {
+    if (e.n / tot < .006 || contrast(e.c, bg) < 1.6) continue;
+    const s = sat(e.c) * Math.min(3, contrast(e.c, bg));
+    if (sat(e.c) > .35 && (!ac || s > ac.s)) ac = { s, c: e.c };
+  }
+  return { bg: hex(bg), fg: hex(fg), ac: hex(ac ? ac.c : fg) };
 }
 function fallbackColours(b) { const [bg, fg] = PAL[hash(b.title) % PAL.length]; return { bg, fg }; }
 
 // Look up anything a book is missing (cover, colours) in the background, one at a time.
 const queue = []; let busy = false;
-function need(b) { if (!b.bg && !b.pending) { b.pending = true; queue.push(b.id); pump(); } }
+function need(b) { if ((!b.bg || (!('ac' in b) && !b.noCover)) && !b.pending) { b.pending = true; queue.push(b.id); pump(); } }
 async function pump() {
   if (busy) return; busy = true;
   while (queue.length) {
@@ -105,6 +112,10 @@ async function pump() {
   busy = false;
 }
 async function fill(b) {
+    if (b.bg) { // colours already set: only the accent is missing
+      const img = await loadImg(coverUrl(b, 'M')); const p = img && palette(img);
+      b.ac = p ? p.ac : null; return;
+    }
     let img = await loadImg(coverUrl(b, 'M'));
     if (!img && !b.cover && !b.coverTried) {
       b.coverTried = true;
@@ -129,7 +140,7 @@ async function lpump() {
     const id = lq.shift(), b = books().find(x => x.id === id); if (!b) continue;
     try {
       const img = await loadImg(coverUrl(b, 'L'));
-      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (b.useLetter !== false) b.useLetter = true; } else if (b.letter) b.letter.v = 2; b.letterTried = true; }
+      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (!b.letterPick && b.useLetter !== false) b.useLetter = !r.weak; } else if (b.letter) b.letter.v = 2; b.letterTried = true; }
     } catch (e) { console.warn('lettering failed', b.title, e); b.letterTried = true; }
     delete b.lpending; save(); soon();
     if (cur === b) fontPicker();
@@ -137,11 +148,12 @@ async function lpump() {
   lbusy = false; progress();
 }
 function progress() { const n = lq.length + (lbusy ? 1 : 0); $('#lprog').textContent = n ? `Matching spine lettering to covers: ${n} to go. You can keep using the shelf.` : ''; }
-let rT = 0; const soon = () => { clearTimeout(rT); rT = setTimeout(render, 200); };
+// background updates redraw the shelf, but not under a book you're pointing at or a shelf you're dragging
+let rT = 0; const soon = () => { clearTimeout(rT); rT = setTimeout(() => (document.querySelector('#case .bk:hover') || drag) ? soon() : render(), 250); };
 
 // ---------- Open Library search
 async function search(q, limit = 12, signal) {
-  const fields = 'key,title,author_name,first_publish_year,number_of_pages_median,cover_i,isbn';
+  const fields = 'key,title,author_name,first_publish_year,number_of_pages_median,cover_i,isbn,publisher';
   const isbn = q.replace(/[-\s]/g, '');
   const param = /^\d{9}[\dX]$|^\d{13}$/i.test(isbn) ? `isbn=${isbn}` : `q=${encodeURIComponent(q)}`;
   try {
@@ -168,9 +180,10 @@ function item(b) {
   const f = fontOf(b), fs = `font-size:${Math.round(Math.min(17, w * .42))}px`;
   if (b.useLetter && b.letter) {
     const lt = b.letter, afg = lumHex(lt.bg) > .45 ? '#1c1814' : '#f6f1e8';
-    return btn(lean, w, h, `--bg:${esc(lt.bg)};--fg:${afg};${fs}`, `<span class="sp lt f-${esc(f)}${nw}"><img class="lti" src="${esc(lt.title)}" alt="">${lt.author ? `<img class="lau" src="${esc(lt.author)}" alt="">` : `<span class="au">${esc(surname(b.author))}</span>`}</span>`);
+    return btn(lean, w, h, `--bg:${esc(lt.bg)};--fg:${afg};${b.ac ? `--ac:${esc(b.ac)};` : ''}${fs}`, `<span class="sp lt f-${esc(f)}${nw}"><img class="lti" src="${esc(lt.title)}" alt="">${lt.author ? `<img class="lau" src="${esc(lt.author)}" alt="">` : `<span class="au">${esc(surname(b.author))}</span>`}</span>`);
   }
-  return btn(lean, w, h, `--bg:${esc(c.bg)};--fg:${esc(c.fg)};${fs}`, `<span class="sp f-${esc(f)}${nw}"><span class="ti">${esc(b.title)}</span><span class="au">${esc(surname(b.author))}</span></span>`);
+  const ac = c.ac ? `--ac:${esc(c.ac)};` : '';
+  return btn(lean, w, h, `--bg:${esc(c.bg)};--fg:${esc(c.fg)};${ac}${fs}`, `<span class="sp pl f-${esc(f)}${nw}"><span class="tx"><span class="ti">${esc(b.title.split(':')[0])}</span>${b.author ? `<span class="au">${esc(b.author)}</span>` : ''}</span>${b.publisher ? `<span class="pub">${esc(b.publisher)}</span>` : ''}</span>`);
 }
 const SORTS = {
   finished: (a, b) => (b.finished || '').localeCompare(a.finished || ''),
@@ -229,13 +242,16 @@ $('#case').addEventListener('click', e => { if (dragged) { e.stopPropagation(); 
 for (const p of document.querySelectorAll('[data-sort]')) p.addEventListener('click', () => { $('#sort').value = p.dataset.sort; render(); });
 // shrink each spine's lettering until the whole title fits
 function fit() {
-  for (const t of document.querySelectorAll('.sp:not(.lt) .ti')) {
-    const sp = t.parentNode, au = t.nextElementSibling;
+  for (const tx of document.querySelectorAll('.sp.pl .tx')) {
+    const sp = tx.parentNode, t = tx.querySelector('.ti'), au = tx.querySelector('.au'), pub = sp.querySelector('.pub');
     let fs = parseFloat(getComputedStyle(sp).fontSize); t.style.fontSize = fs + 'px';
-    let afs = fs * .62; au.style.fontSize = afs + 'px';
-    while (afs > 7 && au.offsetHeight > sp.clientHeight * .32) { afs -= .5; au.style.fontSize = afs + 'px'; }
-    const over = () => { const r = document.createRange(); r.selectNodeContents(t); const a = r.getBoundingClientRect(), c = t.getBoundingClientRect(); return a.left < c.left - 2 || a.bottom > c.bottom + 2 || t.scrollHeight > t.clientHeight + 1; };
-    while (fs > 8 && over()) { fs -= .5; t.style.fontSize = fs + 'px'; }
+    if (au) {
+      let afs = Math.max(7, fs * .5); au.style.fontSize = afs + 'px';
+      while (afs > 6 && au.offsetHeight > tx.clientHeight * .62) { afs -= .25; au.style.fontSize = afs + 'px'; }
+    }
+    // a long title may take two columns; past that it gets smaller
+    while (fs > 8 && (tx.scrollWidth > tx.clientWidth + 1 || tx.scrollHeight > tx.clientHeight + 1 || t.offsetWidth > fs * 2.6)) { fs -= .5; t.style.fontSize = fs + 'px'; }
+    if (pub) { let p = 7.5; pub.style.fontSize = p + 'px'; while (p > 5 && pub.scrollWidth > sp.clientWidth - 4) { p -= .25; pub.style.fontSize = p + 'px'; } pub.style.visibility = pub.scrollWidth > sp.clientWidth - 2 ? 'hidden' : ''; }
   }
 }
 function filter() {
@@ -262,13 +278,13 @@ function fontPicker() {
   const b = cur, use = !!(b.useLetter && b.letter);
   const it = item({ ...b, status: 'read' }).replace(/ data-id="[^"]*"/, '').replace(' new"', '"').replace(' lean', '').replace(/^<button/, '<div').replace(/<\/button>$/, '</div>');
   $('#sprev').innerHTML = it; fit();
-  $('#lstat').textContent = use ? 'Lettering from the cover.' : b.lpending ? 'Looking for the title on the cover…' : b.letter ? 'Plain lettering.' : "Couldn't find the title on this cover, so it uses plain lettering.";
+  $('#lstat').textContent = use ? 'Lettering from the cover.' : b.lpending ? 'Looking for the title on the cover…' : b.letter?.weak && !b.letterPick ? "The cover lettering didn't come out cleanly, so this spine is typeset." : b.letter ? 'Typeset spine.' : "Couldn't find the title on this cover, so this spine is typeset.";
   $('#lmark').textContent = b.letter ? 'Redo from the cover' : 'Mark the title on the cover';
   $('#lmark').hidden = !coverUrl(b, 'L') || b.noCover;
   $('#lswap').hidden = !b.letter;
-  $('#lswap').textContent = use ? 'Use plain lettering' : 'Use the cover lettering';
+  $('#lswap').textContent = use ? 'Use a typeset spine' : b.letter?.weak ? 'Use the cover lettering anyway' : 'Use the cover lettering';
 }
-$('#lswap').addEventListener('click', () => { if (!cur) return; cur.useLetter = !(cur.useLetter && cur.letter); fontPicker(); change(); });
+$('#lswap').addEventListener('click', () => { if (!cur) return; cur.useLetter = !(cur.useLetter && cur.letter); cur.letterPick = true; fontPicker(); change(); });
 
 // ---------- marking the lettering by hand
 let mk = null;
@@ -298,7 +314,7 @@ $('#mnext').addEventListener('click', () => {
   if (mk.step === 'title') { mk.step = 'author'; return markStep(); }
   const { b, img, boxes } = mk;
   b.letter = Lettering.fromBoxes(img, boxes.title, boxes.author.length ? boxes.author : null, b);
-  b.useLetter = true; b.letterTried = true;
+  b.useLetter = true; b.letterPick = true; b.letterTried = true;
   endMark(); fontPicker(); change();
 });
 $('#bcov').addEventListener('pointerdown', e => {
@@ -395,8 +411,16 @@ $('#sres').addEventListener('click', e => {
   const el = e.target.closest('[data-i]'); if (!el) return; const d = results[+el.dataset.i];
   const ex = books().find(b => b.olKey && b.olKey === d.key);
   if (ex) { $('#ad').close(); openBook(ex.id); return; }
-  addBook({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || null, pages: d.number_of_pages_median || null, coverId: d.cover_i || null, olKey: d.key, noCover: !d.cover_i });
+  addBook({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || null, pages: d.number_of_pages_median || null, coverId: d.cover_i || null, olKey: d.key, noCover: !d.cover_i, publisher: imprint(d.publisher) });
 });
+// Open Library lists every edition's publisher; prefer a well-known imprint, named the way spines name it
+const IMPRINTS = ['Penguin Press', 'Penguin', 'Knopf', 'Vintage', 'Scribner', 'HarperCollins', 'Harper', 'Random House', 'Doubleday', 'Crown', 'Farrar', 'FSG', 'Bloomsbury', 'Faber', 'Picador', 'Little, Brown', 'Norton', 'Simon & Schuster', 'Riverhead', 'Grove', 'Hogarth', 'Anchor', 'Tor', 'Orbit', 'Del Rey', 'Ballantine', 'Viking', 'Macmillan', "St. Martin's", 'Grand Central', 'Jonathan Cape', 'Chatto', 'Fourth Estate', 'Hamish Hamilton', 'Allen Lane', 'Bantam', 'Berkley', 'Mariner', 'Houghton Mifflin', 'Algonquin', 'Graywolf', 'New Directions', 'Oxford', 'Cambridge', 'Princeton', 'Yale', 'Portfolio', 'Currency', 'Ecco', 'Atria', 'Dutton', 'Putnam', 'Hachette', 'Pan', 'Virago', 'Canongate', 'Granta'];
+const SHORT = { 'Farrar': 'FSG', 'Simon & Schuster': 'S&S', 'HarperCollins': 'Harper', 'Houghton Mifflin': 'HMH', 'Little, Brown': 'Little, Brown' };
+function imprint(list) {
+  if (!list?.length) return '';
+  for (const p of list) for (const n of IMPRINTS) if (p.toLowerCase().includes(n.toLowerCase())) return SHORT[n] || n;
+  return list[0].replace(/\b(books?|publish(ing|ers?)|press|inc\.?|ltd\.?|llc|group|& co(mpany)?\.?|co\.)\b/gi, '').replace(/[\s,]+$/, '').trim().split(/\s+/).slice(0, 2).join(' ');
+}
 function addBook(b) {
   b = { id: uid(), rating: 0, finished: '', notes: '', added: Date.now(), status: addShelf, ...b };
   if (b.status === 'read' && !b.finished) b.finished = thisMonth();
@@ -483,13 +507,13 @@ for (const b of books()) {
   delete b.pending; delete b.lpending; if (b.retry) { delete b.retry; delete b.bg; }
   if (b.useLetter === undefined && !b.letter) {
     const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
-    if (s) { b.letterTried = true; if (s.letter) { b.letter = s.letter; b.useLetter = !b.font || b.font === s.font; } }
+    if (s) { b.letterTried = true; if (s.letter) { b.letter = s.letter; b.useLetter = (!b.font || b.font === s.font) && !s.letter.weak; } }
     else if (b.font) b.useLetter = false; // a typeface you picked yourself stays
   }
   // older lettering kept the cover's line breaks: redo it on one line (a failed redo keeps the old one)
   if (b.letter && b.letter.v !== 2) {
     const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
-    if (s?.letter) b.letter = s.letter; else delete b.letterTried;
+    if (s?.letter) { b.letter = s.letter; if (!b.letterPick && b.useLetter) b.useLetter = !s.letter.weak; } else delete b.letterTried;
   }
 }
 save();

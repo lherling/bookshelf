@@ -208,7 +208,15 @@ window.Lettering = (() => {
       x.drawImage(t, ix, iy, bw, bh, cx, (H - bh) / 2, bw, bh); cx += bw + gap;
     }
     const fr = b => ({ x0: b.x0 / c.width, y0: b.y0 / c.height, x1: b.x1 / c.width, y1: b.y1 / c.height });
-    return { url: out.toDataURL('image/webp', .84), bg: edgeColour(c, boxes[0]), boxes: boxes.map(fr) };
+    const bg = edgeColour(c, boxes[0]);
+    // how clearly the letters stand off the spine colour (1 = not at all, 21 = black on white)
+    const od = out.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, out.width, out.height).data, cs = [];
+    const lum = (r, g, b) => { const l = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * l(r) + .7152 * l(g) + .0722 * l(b); };
+    const z = lum(...rgb(bg));
+    for (let i = 0; i < od.length; i += 4) if (od[i + 3] > 200) { const a = lum(od[i], od[i + 1], od[i + 2]); cs.push((Math.max(a, z) + .05) / (Math.min(a, z) + .05)); }
+    cs.sort((p, q) => p - q);
+    const contrast = cs.length ? cs[Math.floor(cs.length * .75)] : 1, n = cs.length;
+    return { url: out.toDataURL('image/webp', .84), bg, boxes: boxes.map(fr), contrast, ink: n / (out.width * out.height) };
   }
 
   // Spine shape at full size, used to choose the layout
@@ -230,14 +238,16 @@ window.Lettering = (() => {
     }
     if (!t) return null;
     const a = book.author ? locate(ws, book.author, t.used) : null;
-    return build(c, t.boxes, a?.boxes, book);
+    return build(c, t.boxes, a?.boxes, book, true, t.conf);
   }
   // boxes in the canvas's own pixels
-  function build(c, tBoxes, aBoxes, book, doPad = true) {
+  // `weak`: the cut-out is likely to look muddy or wrong, so the shelf should use a typeset spine instead
+  function build(c, tBoxes, aBoxes, book, doPad = true, conf = null) {
     const sh = shape(book.pages);
     const ti = compose(c, tBoxes, sh.w, sh.l, doPad);
     const au = aBoxes?.length ? compose(c, aBoxes, sh.w * .8, sh.l * .38, doPad) : null;
-    return { title: ti.url, author: au?.url || null, bg: ti.bg, v: 2, tb: ti.boxes, ab: au?.boxes || null };
+    const weak = ti.contrast < 2.2 || ti.ink < .03 || (conf != null && conf < 55);
+    return { title: ti.url, author: au?.url || null, bg: ti.bg, v: 2, tb: ti.boxes, ab: au?.boxes || null, weak, q: { c: +ti.contrast.toFixed(2), i: +ti.ink.toFixed(3), o: conf && Math.round(conf) } };
   }
   // manual: a box, or a list of boxes (one per line of lettering), as fractions of the cover (0–1)
   function fromBoxes(img, tBox, aBox, book) {
