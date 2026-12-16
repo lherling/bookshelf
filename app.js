@@ -18,10 +18,20 @@ function save() {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const surname = a => (a || '').trim().split(/\s+/).pop() || '';
-// spine typefaces, chosen to echo common cover lettering
-const FONTS = [['c', 'Classic serif'], ['i', 'Serif italic'], ['p', 'Bold serif'], ['d', 'Didone'], ['a', 'Fat display'], ['s', 'Slab'], ['f', 'Bold sans'], ['l', 'Light spaced'], ['g', 'Geometric'], ['k', 'Heavy sans'], ['o', 'Condensed'], ['b', 'Tall condensed'], ['t', 'Typewriter'], ['h', 'Handwritten']];
 const AUTO = 'obfflcpta'; // default guess for new books (unchanged, so existing spines keep their look)
 const PAL = [['#2f4858', '#e9dcc3'], ['#7b3f3a', '#f3e3cf'], ['#3e5a47', '#efe6d2'], ['#d8c7a3', '#3a2a1a'], ['#4a4063', '#ead9b8'], ['#1f2a36', '#d9b77a'], ['#b4553d', '#f6eadb'], ['#e9e2d3', '#7b3f3a']];
+const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// tidy any date into YYYY-MM (or YYYY) so the shelf sorts properly
+function normDate(s) {
+  s = String(s || '').trim(); if (!s) return '';
+  let m;
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})/))) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  if ((m = s.match(/^(\d{1,2})[-/.](\d{4})$/))) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  if ((m = s.match(/^(\d{1,2})[-/.]\d{1,2}[-/.](\d{4})$/))) return `${m[2]}-${m[1].padStart(2, '0')}`; // month/day/year
+  if ((m = s.match(/([a-z]{3,})\.?\s*,?\s*(\d{4})/i))) { const i = MON.findIndex(x => x.slice(0, 3).toLowerCase() === m[1].slice(0, 3).toLowerCase()); if (i >= 0) return `${m[2]}-${String(i + 1).padStart(2, '0')}`; }
+  if ((m = s.match(/^(\d{4})$/))) return m[1];
+  return s; // leave anything unrecognisable as it was
+}
 const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const uid = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let toastT = 0;
@@ -222,31 +232,21 @@ function openBook(id) {
   cur = books().find(b => b.id === id); if (!cur) return;
   $('#bcov').innerHTML = coverHTML(cur, 'L'); $('#bt').textContent = cur.title;
   $('#bm').textContent = [cur.author, cur.year, cur.pages && cur.pages + ' pages'].filter(Boolean).join(' · ');
-  $('#bn').value = cur.notes || ''; $('#bfin').value = cur.finished || '';
+  $('#bn').value = cur.notes || ''; showFinished();
   syncStatus(); setStars(cur.rating || 0); fontPicker(); $('#bd').showModal();
 }
+// the spine as it stands, with one or two ways to change it
 function fontPicker() {
-  const b = cur, c = b.bg ? b : fallbackColours(b), f = fontOf(b), label = b.title.length > 16 ? b.title.slice(0, 15) + '…' : b.title;
-  const box = $('#fonts'); box.style.setProperty('--bg', c.bg); box.style.setProperty('--fg', c.fg);
-  const use = !!(b.useLetter && b.letter);
-  box.innerHTML = (b.letter ? `<button role="radio" aria-checked="${use}" data-f="cover" class="cvopt" title="From the cover" aria-label="Lettering from the cover" style="--bg:${esc(b.letter.bg)}"><img src="${esc(b.letter.title)}" alt=""></button>` : '')
-    + FONTS.map(([k, n]) => `<button role="radio" aria-checked="${!use && k === f}" data-f="${k}" class="f-${k}" title="${n}" aria-label="${n}">${esc(label)}</button>`).join('');
-  $('#lstat').textContent = b.letter ? '' : b.lpending ? 'Looking for the title on the cover…' : '';
+  const b = cur, use = !!(b.useLetter && b.letter);
+  const it = item({ ...b, status: 'read' }).html.replace(/ data-id="[^"]*"/, '').replace(' new"', '"');
+  $('#sprev').innerHTML = it; fit();
+  $('#lstat').textContent = use ? 'Lettering from the cover.' : b.lpending ? 'Looking for the title on the cover…' : b.letter ? 'Plain lettering.' : "Couldn't find the title on this cover, so it uses plain lettering.";
+  $('#lmark').textContent = b.letter ? 'Redo from the cover' : 'Mark the title on the cover';
+  $('#lmark').hidden = !coverUrl(b, 'L') || b.noCover;
+  $('#lswap').hidden = !b.letter;
+  $('#lswap').textContent = use ? 'Use plain lettering' : 'Use the cover lettering';
 }
-$('#fonts').addEventListener('click', e => {
-  const el = e.target.closest('[data-f]'); if (!el || !cur) return;
-  if (el.dataset.f === 'cover') cur.useLetter = true; else { cur.font = el.dataset.f; cur.useLetter = false; }
-  fontPicker(); change();
-});
-$('#lauto').addEventListener('click', async () => {
-  if (!cur || !window.Lettering) return; const b = cur;
-  $('#lstat').textContent = 'Reading the cover… (the first time takes a few seconds)';
-  const img = await loadImg(coverUrl(b, 'L'));
-  const r = img && await Lettering.auto(img, b).catch(() => null);
-  b.letterTried = true;
-  if (r) { b.letter = r; b.useLetter = true; change(); if (cur === b) fontPicker(); }
-  else if (cur === b) $('#lstat').textContent = img ? "Couldn't find the title on this cover. Mark it yourself instead." : "Couldn't load this cover.";
-});
+$('#lswap').addEventListener('click', () => { if (!cur) return; cur.useLetter = !(cur.useLetter && cur.letter); fontPicker(); change(); });
 
 // ---------- marking the lettering by hand
 let mk = null;
@@ -290,12 +290,25 @@ $('#bcov').addEventListener('pointerdown', e => {
   area.addEventListener('pointermove', move); area.addEventListener('pointerup', up); area.addEventListener('pointercancel', up);
 });
 function syncStatus() { for (const b of document.querySelectorAll('#bs button')) b.setAttribute('aria-pressed', b.dataset.v === cur.status); $('#rf').hidden = cur.status === 'want'; $('#ff').hidden = cur.status !== 'read'; }
-$('#bs').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v || !cur) return; cur.status = v; if (v === 'read' && !cur.finished) { cur.finished = thisMonth(); $('#bfin').value = cur.finished; } syncStatus(); change(); });
+$('#bs').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v || !cur) return; cur.status = v; if (v === 'read' && !cur.finished) { cur.finished = thisMonth(); showFinished(); } syncStatus(); change(); });
 const starsEl = $('#stars');
 starsEl.addEventListener('click', e => { const r = starsEl.getBoundingClientRect(); const v = Math.min(5, Math.max(.5, Math.ceil((e.clientX - r.left) / r.width * 10) / 2)); cur.rating = v; setStars(v); change(); });
 starsEl.addEventListener('keydown', e => { const d = { ArrowRight: .5, ArrowUp: .5, ArrowLeft: -.5, ArrowDown: -.5 }[e.key]; if (d === undefined) return; e.preventDefault(); cur.rating = Math.min(5, Math.max(0, (cur.rating || 0) + d)); setStars(cur.rating); change(); });
 $('#rclr').addEventListener('click', () => { cur.rating = 0; setStars(0); change(); });
-$('#bfin').addEventListener('change', e => { cur.finished = e.target.value; change(); });
+// month and year as two lists: works in every browser (Safari has no month picker)
+{
+  const y = new Date().getFullYear();
+  $('#bfm').innerHTML = '<option value="">Month</option>' + MON.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join('');
+  $('#bfy').innerHTML = '<option value="">Year</option>' + Array.from({ length: y - 1949 }, (_, i) => `<option>${y - i}</option>`).join('');
+}
+function showFinished() { const f = cur.finished || ''; $('#bfy').value = f.slice(0, 4); $('#bfm').value = f.slice(5, 7); }
+function setFinished() {
+  const yv = $('#bfy').value, mv = $('#bfm').value;
+  cur.finished = yv ? (mv ? `${yv}-${mv}` : yv) : '';
+  change();
+}
+$('#bfm').addEventListener('change', setFinished);
+$('#bfy').addEventListener('change', setFinished);
 $('#bn').addEventListener('input', e => { cur.notes = e.target.value; save(); });
 $('#bok').addEventListener('click', () => $('#bd').close());
 $('#bd').addEventListener('click', e => { if (e.target === $('#bd')) $('#bd').close(); });
@@ -444,6 +457,7 @@ $('#case').addEventListener('click', e => { const el = e.target.closest('[data-i
 $('#q').addEventListener('input', filter);
 $('#sort').addEventListener('change', render);
 for (const b of books()) {
+  if (b.finished) b.finished = normDate(b.finished);
   delete b.pending; delete b.lpending; if (b.retry) { delete b.retry; delete b.bg; }
   if (b.useLetter === undefined && !b.letter) {
     const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
@@ -454,7 +468,7 @@ for (const b of books()) {
 save();
 // a cover that fails to load is swapped for a typeset one
 document.addEventListener('error', e => {
-  const img = e.target; if (img.tagName !== 'IMG' || img.closest('.sp, #fonts')) return;
+  const img = e.target; if (img.tagName !== 'IMG' || img.closest('.sp, #sprev')) return;
   if (img.closest('#sres')) { img.outerHTML = '<span class="ph"></span>'; return; }
   const host = img.closest('[data-id]') || (img.closest('#bcov') && cur ? { dataset: { id: cur.id } } : null); if (!host) return;
   const b = books().find(x => x.id === host.dataset.id); if (b) img.outerHTML = coverHTML({ ...b, cover: '', coverId: null, isbn: null });

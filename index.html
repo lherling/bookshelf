@@ -49,9 +49,10 @@
   <div class="fld" id="rf"><label class="f" id="rl">Your rating</label>
    <div class="stars" id="stars" role="slider" tabindex="0" aria-labelledby="rl" aria-valuemin="0" aria-valuemax="5">★★★★★<span>★★★★★</span></div><span class="rv"><span id="rvt"></span> <button class="link" id="rclr">Clear</button></span>
   </div>
-  <div class="fld" id="ff"><label class="f" for="bfin">Finished</label><input type="month" id="bfin"></div>
-  <div class="fld"><label class="f" id="fl">Spine lettering</label><div class="fonts" id="fonts" role="radiogroup" aria-labelledby="fl"></div>
-   <div class="covacts"><button class="link" id="lauto">Find the lettering on the cover</button><button class="link" id="lmark">Mark it on the cover myself</button></div><p class="note" id="lstat" aria-live="polite"></p></div>
+  <div class="fld" id="ff"><label class="f" for="bfm">Finished</label><div class="dsel"><select id="bfm" aria-label="Month finished"></select><select id="bfy" aria-label="Year finished"></select></div></div>
+  <div class="fld"><label class="f">Spine</label>
+   <div class="spr"><div id="sprev" aria-hidden="true"></div><div><p class="note" id="lstat" aria-live="polite"></p><div class="covacts"><button class="link" id="lmark">Mark the title on the cover</button><button class="link" id="lswap" hidden></button></div></div></div>
+  </div>
   <div class="fld"><label class="f" for="bn">Notes</label><textarea id="bn" placeholder="What stayed with you"></textarea></div>
   <div class="acts"><button class="btn del" id="bdel">Remove from shelf</button><button class="btn pri" id="bok">Done</button></div>
  </div>
