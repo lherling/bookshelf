@@ -4,30 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My bookshelf</title>
-<meta name="description" content="A personal reading tracker drawn as a walnut bookcase.">
+<meta name="description" content="A personal library: the books I have read, am reading and want to read.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Manrope:wght@400;500;600;700&family=Oswald:wght@500&family=Bebas+Neue&family=Libre+Franklin:wght@300;700&family=Playfair+Display:wght@700&family=Courier+Prime:wght@700&family=Abril+Fatface&family=Bodoni+Moda:wght@700&family=Zilla+Slab:wght@700&family=Jost:wght@500&family=Archivo+Black&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@1,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Karla:wght@400;500;600&family=Oswald:wght@500&family=Bebas+Neue&family=Libre+Franklin:wght@300;700&family=Playfair+Display:wght@700&family=Courier+Prime:wght@700&family=Abril+Fatface&family=Bodoni+Moda:wght@700&family=Zilla+Slab:wght@700&family=Jost:wght@500&family=Archivo+Black&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@1,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
- <div>
-  <h1>My bookshelf</h1>
-  <p id="stats"></p>
- </div>
- <div class="tools">
-  <input id="q" type="search" placeholder="Find on my shelves" aria-label="Find on my shelves">
-  <select id="sort" aria-label="Sort the Read shelf">
-   <option value="finished">Recently finished</option>
-   <option value="rating">Highest rated</option>
-   <option value="author">Author</option>
-   <option value="title">Title</option>
-  </select>
+ <p class="cap">A personal library</p>
+ <h1>My bookshelf</h1>
+ <p class="cap" id="stats"></p>
+ <input id="q" class="find" type="search" placeholder="Search my books" aria-label="Search my books">
+ <div class="pills" role="group" aria-label="Order the Read shelf">
+  <button class="pill" data-sort="finished">Recently finished</button><button class="pill" data-sort="rating">Highest rated</button><button class="pill" data-sort="author">Author</button><button class="pill" data-sort="title">Title</button>
+  <span class="sep" aria-hidden="true"></span>
   <button class="btn pri" id="add">Add a book</button>
+  <select id="sort" aria-hidden="true" tabindex="-1">
+   <option value="finished">Recently finished</option><option value="rating">Highest rated</option><option value="author">Author</option><option value="title">Title</option>
+  </select>
  </div>
 </header>
-<main id="wall"><div class="case" id="case"></div></main>
+<main id="wall"><div id="case"></div></main>
 <footer>
  <p class="note">Your shelf is saved in this browser. Export a backup now and then, and use it to move your shelf to another device.</p>
  <button class="btn" id="exp">Export backup</button>

@@ -156,19 +156,21 @@ const fontOf = b => b.font || AUTO[hash(b.title) % AUTO.length];
 let S = 1;
 function item(b) {
   const tip = `${b.title}${b.author ? ' by ' + b.author : ''}${b.rating ? ' · ' + b.rating + '/5' : ''}`;
-  const cls = b.id === flash ? ' new' : '';
+  const nw = b.id === flash ? ' new' : '', hh = hash(b.id + b.title);
+  // the button is the still target; the book inside it is what lifts
+  const btn = (cls, w, h, vars, inner, label = true) => `<button class="bk${cls}" data-id="${esc(b.id)}" title="${esc(tip)}"${label ? ` aria-label="${esc(tip)}"` : ''} style="width:${w}px;height:${h}px;${vars}">${inner}</button>`;
   if (b.status === 'reading') {
     const w = Math.round(150 * S), h = Math.round(225 * S);
-    return { w: w + 2 * Math.round(22 * S) + 3, html: `<button class="fo${cls}" data-id="${esc(b.id)}" title="${esc(tip)}" style="width:${w}px;height:${h}px">${coverHTML(b, 'M')}</button>` };
+    return btn(' fo-w', w, h, '', `<span class="fo${nw}">${coverHTML(b, 'M')}</span>`, false);
   }
-  const hh = hash(b.id + b.title), c = b.bg ? b : fallbackColours(b);
-  const w = Math.round(Math.min(58, Math.max(32, 24 + (b.pages || 300) / 22)) * S), h = Math.round((176 + hh % 26) * S);
-  const f = fontOf(b);
+  const c = b.bg ? b : fallbackColours(b), lean = hh % 11 === 4 ? ' lean' : '';
+  const w = Math.round(Math.min(58, Math.max(32, 24 + (b.pages || 300) / 22)) * S), h = Math.round((176 + hh % 30) * S);
+  const f = fontOf(b), fs = `font-size:${Math.round(Math.min(17, w * .42))}px`;
   if (b.useLetter && b.letter) {
     const lt = b.letter, afg = lumHex(lt.bg) > .45 ? '#1c1814' : '#f6f1e8';
-    return { w: w + 3, html: `<button class="sp lt f-${esc(f)}${cls}" data-id="${esc(b.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" style="width:${w}px;height:${h}px;--bg:${esc(lt.bg)};--fg:${afg};font-size:${Math.round(Math.min(17, w * .42))}px"><img class="lti" src="${esc(lt.title)}" alt="">${lt.author ? `<img class="lau" src="${esc(lt.author)}" alt="">` : `<span class="au">${esc(surname(b.author))}</span>`}</button>` };
+    return btn(lean, w, h, `--bg:${esc(lt.bg)};--fg:${afg};${fs}`, `<span class="sp lt f-${esc(f)}${nw}"><img class="lti" src="${esc(lt.title)}" alt="">${lt.author ? `<img class="lau" src="${esc(lt.author)}" alt="">` : `<span class="au">${esc(surname(b.author))}</span>`}</span>`);
   }
-  return { w: w + 3, html: `<button class="sp f-${esc(f)}${cls}" data-id="${esc(b.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" style="width:${w}px;height:${h}px;--bg:${esc(c.bg)};--fg:${esc(c.fg)};font-size:${Math.round(Math.min(17, w * .42))}px"><span class="ti">${esc(b.title)}</span><span class="au">${esc(surname(b.author))}</span></button>` };
+  return btn(lean, w, h, `--bg:${esc(c.bg)};--fg:${esc(c.fg)};${fs}`, `<span class="sp f-${esc(f)}${nw}"><span class="ti">${esc(b.title)}</span><span class="au">${esc(surname(b.author))}</span></span>`);
 }
 const SORTS = {
   finished: (a, b) => (b.finished || '').localeCompare(a.finished || ''),
@@ -181,30 +183,50 @@ let flash = null;
 
 function render() {
   const cs = $('#case'), W = cs.clientWidth;
-  S = W < 560 ? .72 : W < 860 ? .86 : 1;
-  const inner = W - 2 * Math.max(10, Math.min(40, W * .03)) - 8;
-  let html = '<div class="plank"></div>';
+  S = W < 560 ? .78 : W < 860 ? .9 : W < 1200 ? 1 : 1.14;
+  const keep = {}; for (const el of cs.querySelectorAll('.shelf')) keep[el.dataset.s] = el.scrollLeft;
+  let html = '';
   for (const [st, name] of SECS) {
     const list = books().filter(b => b.status === st);
     if (st === 'read') list.sort(SORTS[$('#sort').value]); else list.sort((a, b) => (b.added || 0) - (a.added || 0));
-    const rows = []; let row = [], used = 0;
-    for (const b of list) { const it = item(b); if (row.length && used + it.w > inner) { rows.push(row); row = []; used = 0; } row.push(it); used += it.w; }
-    if (row.length || !rows.length) rows.push(row);
-    const bh = Math.round((st === 'reading' ? 300 : 262) * S);
-    rows.forEach((r, i) => {
-      const head = i === 0 ? `<h2>${name} <small>${list.length === 1 ? '1 book' : list.length + ' books'}</small></h2>` : '';
-      html += `<div class="bay" style="height:${bh + (i === 0 ? Math.round(30 * S) : 0)}px">${head}${r.length ? `<div class="row">${r.map(x => x.html).join('')}</div>` : '<p class="empty">Nothing on this shelf yet</p>'}</div><div class="plank${st === 'want' && i === rows.length - 1 ? ' base' : ''}"></div>`;
-    });
+    html += `<section class="sec"><h2>${name}</h2><p class="cap">${list.length === 1 ? '1 book' : list.length + ' books'}</p>
+      <div class="shelf" data-s="${st}">${list.length ? `<div class="row">${list.map(item).join('')}</div>` : '<p class="empty">Nothing on this shelf yet</p>'}</div>
+      <div class="ledge"></div><div class="shade"></div></section>`;
   }
   cs.innerHTML = html;
+  for (const el of cs.querySelectorAll('.shelf')) { el.scrollLeft = keep[el.dataset.s] || 0; edges(el); el.addEventListener('scroll', () => edges(el), { passive: true }); }
+  if (flash) cs.querySelector(`[data-id="${CSS.escape(flash)}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   fit();
   const read = books().filter(b => b.status === 'read'), rated = read.filter(b => b.rating), yr = String(new Date().getFullYear());
   const avg = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length).toFixed(1) : '–';
-  $('#stats').innerHTML = `<b>${read.length}</b> read · <b>${read.filter(b => (b.finished || '').startsWith(yr)).length}</b> this year · average <b>${avg}</b> ★ · <b>${books().filter(b => b.status === 'want').length}</b> waiting`;
+  $('#stats').innerHTML = `<b>${read.length}</b> read · <b>${read.filter(b => (b.finished || '').startsWith(yr)).length}</b> this year · average <b>${avg}</b> ★ · <b>${books().filter(b => b.status === 'want').length}</b> to read`;
+  $('#q').placeholder = `Search my ${books().length} books`;
+  for (const p of document.querySelectorAll('[data-sort]')) p.setAttribute('aria-pressed', p.dataset.sort === $('#sort').value);
   $('#clr').hidden = !books().some(b => b.starter);
   filter();
   for (const b of books()) { need(b); needLetter(b); }
 }
+// fade the ends of a shelf that runs on past the screen
+function edges(el) {
+  el.classList.toggle('l', el.scrollLeft > 4);
+  el.classList.toggle('r', el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+}
+// drag a shelf sideways with the mouse (touch and trackpads scroll it natively)
+let drag = null, dragged = false;
+$('#case').addEventListener('pointerdown', e => {
+  const sh = e.target.closest('.shelf'); if (!sh || e.pointerType !== 'mouse' || e.button !== 0) return;
+  drag = { sh, x: e.clientX, left: sh.scrollLeft }; dragged = false;
+});
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (!dragged && Math.abs(dx) > 5) { dragged = true; drag.sh.classList.add('drag'); }
+  if (dragged) drag.sh.scrollLeft = drag.left - dx;
+});
+addEventListener('pointerup', () => { if (drag) drag.sh.classList.remove('drag'); drag = null; });
+// a drag is not a click on the book it ended over
+$('#case').addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+for (const p of document.querySelectorAll('[data-sort]')) p.addEventListener('click', () => { $('#sort').value = p.dataset.sort; render(); });
 // shrink each spine's lettering until the whole title fits
 function fit() {
   for (const t of document.querySelectorAll('.sp:not(.lt) .ti')) {
@@ -238,7 +260,7 @@ function openBook(id) {
 // the spine as it stands, with one or two ways to change it
 function fontPicker() {
   const b = cur, use = !!(b.useLetter && b.letter);
-  const it = item({ ...b, status: 'read' }).html.replace(/ data-id="[^"]*"/, '').replace(' new"', '"');
+  const it = item({ ...b, status: 'read' }).replace(/ data-id="[^"]*"/, '').replace(' new"', '"').replace(' lean', '').replace(/^<button/, '<div').replace(/<\/button>$/, '</div>');
   $('#sprev').innerHTML = it; fit();
   $('#lstat').textContent = use ? 'Lettering from the cover.' : b.lpending ? 'Looking for the title on the cover…' : b.letter ? 'Plain lettering.' : "Couldn't find the title on this cover, so it uses plain lettering.";
   $('#lmark').textContent = b.letter ? 'Redo from the cover' : 'Mark the title on the cover';
