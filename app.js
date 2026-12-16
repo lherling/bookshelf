@@ -18,7 +18,7 @@ function save() {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const surname = a => (a || '').trim().split(/\s+/).pop() || '';
-const AUTO = 'obfmlcptnd'; // typefaces for typeset spines, picked per book
+const AUTO = 'nnnccmmofl'; // typefaces for typeset spines, picked per book (serif most often)
 const PAL = [['#2f4858', '#e9dcc3'], ['#7b3f3a', '#f3e3cf'], ['#3e5a47', '#efe6d2'], ['#d8c7a3', '#3a2a1a'], ['#4a4063', '#ead9b8'], ['#1f2a36', '#d9b77a'], ['#b4553d', '#f6eadb'], ['#e9e2d3', '#7b3f3a']];
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // tidy any date into YYYY-MM (or YYYY) so the shelf sorts properly
@@ -140,7 +140,7 @@ async function lpump() {
     const id = lq.shift(), b = books().find(x => x.id === id); if (!b) continue;
     try {
       const img = await loadImg(coverUrl(b, 'L'));
-      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (!b.letterPick && b.useLetter !== false) b.useLetter = !r.weak; } else if (b.letter) b.letter.v = 2; b.letterTried = true; }
+      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (!b.letterPick && b.useLetter !== false) b.useLetter = !r.weak; } else if (b.letter) b.letter.v = 3; b.letterTried = true; }
     } catch (e) { console.warn('lettering failed', b.title, e); b.letterTried = true; }
     delete b.lpending; save(); soon();
     if (cur === b) fontPicker();
@@ -163,7 +163,7 @@ async function search(q, limit = 12, signal) {
   } catch (e) { if (e.name === 'AbortError') throw e; return []; }
 }
 
-const fontOf = b => b.font || AUTO[hash(b.title) % AUTO.length];
+const fontOf = b => (b.font && AUTO.includes(b.font) ? b.font : AUTO[hash(b.title) % AUTO.length]);
 // ---------- shelves
 let S = 1;
 function item(b) {
@@ -242,17 +242,30 @@ $('#case').addEventListener('click', e => { if (dragged) { e.stopPropagation(); 
 for (const p of document.querySelectorAll('[data-sort]')) p.addEventListener('click', () => { $('#sort').value = p.dataset.sort; render(); });
 // shrink each spine's lettering until the whole title fits
 function fit() {
+  // true if any of el's text spills outside box (with a hair of tolerance)
+  // (glyph boxes run a little wider than their column, so sideways they get 2px of slack inside the spine's margin)
+  const spills = (el, box) => { const r = document.createRange(); r.selectNodeContents(el); const b = box.getBoundingClientRect();
+    return [...r.getClientRects()].some(q => q.top < b.top - .5 || q.bottom > b.bottom + .5 || q.left < b.left - 2 || q.right > b.right + 2); };
+  const glyphs = el => { const r = document.createRange(); r.selectNodeContents(el); return [...r.getClientRects()]; };
+  const touch = (p, q) => { const B = glyphs(q); return glyphs(p).some(x => B.some(y => x.left < y.right + 1 && y.left < x.right + 1 && x.top < y.bottom && y.top < x.bottom)); };
+  // measure books upright and at rest: a leaning or lifted book has a skewed outline
+  document.body.classList.add('measuring');
   for (const tx of document.querySelectorAll('.sp.pl .tx')) {
     const sp = tx.parentNode, t = tx.querySelector('.ti'), au = tx.querySelector('.au'), pub = sp.querySelector('.pub');
     let fs = parseFloat(getComputedStyle(sp).fontSize); t.style.fontSize = fs + 'px';
     if (au) {
       let afs = Math.max(7, fs * .5); au.style.fontSize = afs + 'px';
-      while (afs > 6 && au.offsetHeight > tx.clientHeight * .62) { afs -= .25; au.style.fontSize = afs + 'px'; }
+      while (afs > 5.5 && au.offsetHeight > tx.clientHeight * .7) { afs -= .25; au.style.fontSize = afs + 'px'; }
     }
-    // a long title may take two columns; past that it gets smaller
-    while (fs > 8 && (tx.scrollWidth > tx.clientWidth + 1 || tx.scrollHeight > tx.clientHeight + 1 || t.offsetWidth > fs * 2.6)) { fs -= .5; t.style.fontSize = fs + 'px'; }
-    if (pub) { let p = 7.5; pub.style.fontSize = p + 'px'; while (p > 5 && pub.scrollWidth > sp.clientWidth - 4) { p -= .25; pub.style.fontSize = p + 'px'; } pub.style.visibility = pub.scrollWidth > sp.clientWidth - 2 ? 'hidden' : ''; }
+    // a long title may take two columns; past that, or if anything still spills, it gets smaller
+    const auOn = () => au && au.style.display !== 'none';
+    const bad = () => t.offsetWidth > fs * 2.5 || spills(t, tx) || (auOn() && (spills(au, tx) || touch(au, t)));
+    while (fs > 7 && bad()) { fs -= .5; t.style.fontSize = fs + 'px'; }
+    // very thin book, long title: give the title the whole spine rather than let anything overlap
+    if (au && bad()) { au.style.display = 'none'; while (fs > 6 && bad()) { fs -= .5; t.style.fontSize = fs + 'px'; } }
+    if (pub) { let p = 7.5; pub.style.fontSize = p + 'px'; while (p > 5 && pub.scrollWidth > pub.clientWidth) { p -= .25; pub.style.fontSize = p + 'px'; } pub.style.visibility = pub.scrollWidth > pub.clientWidth ? 'hidden' : ''; }
   }
+  document.body.classList.remove('measuring');
 }
 function filter() {
   const q = $('#q').value.trim().toLowerCase();
@@ -510,8 +523,8 @@ for (const b of books()) {
     if (s) { b.letterTried = true; if (s.letter) { b.letter = s.letter; b.useLetter = (!b.font || b.font === s.font) && !s.letter.weak; } }
     else if (b.font) b.useLetter = false; // a typeface you picked yourself stays
   }
-  // older lettering kept the cover's line breaks: redo it on one line (a failed redo keeps the old one)
-  if (b.letter && b.letter.v !== 2) {
+  // older lettering: redo it (one line, checked against the title); a failed redo keeps the old one
+  if (b.letter && b.letter.v !== 3 && !b.letterPick) {
     const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
     if (s?.letter) { b.letter = s.letter; if (!b.letterPick && b.useLetter) b.useLetter = !s.letter.weak; } else delete b.letterTried;
   }

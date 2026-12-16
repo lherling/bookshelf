@@ -216,7 +216,11 @@ window.Lettering = (() => {
     for (let i = 0; i < od.length; i += 4) if (od[i + 3] > 200) { const a = lum(od[i], od[i + 1], od[i + 2]); cs.push((Math.max(a, z) + .05) / (Math.min(a, z) + .05)); }
     cs.sort((p, q) => p - q);
     const contrast = cs.length ? cs[Math.floor(cs.length * .75)] : 1, n = cs.length;
-    return { url: out.toDataURL('image/webp', .84), bg, boxes: boxes.map(fr), contrast, ink: n / (out.width * out.height) };
+    // the lettering turned back to read left to right, on its spine colour, for checking what it says
+    const row = document.createElement('canvas'); row.width = out.height; row.height = out.width;
+    const rx = row.getContext('2d'); rx.fillStyle = bg; rx.fillRect(0, 0, row.width, row.height);
+    rx.translate(0, row.height); rx.rotate(-Math.PI / 2); rx.drawImage(out, 0, 0);
+    return { url: out.toDataURL('image/webp', .84), bg, boxes: boxes.map(fr), contrast, ink: n / (out.width * out.height), row };
   }
 
   // Spine shape at full size, used to choose the layout
@@ -238,7 +242,11 @@ window.Lettering = (() => {
     }
     if (!t) return null;
     const a = book.author ? locate(ws, book.author, t.used) : null;
-    return build(c, t.boxes, a?.boxes, book, true, t.conf);
+    const r = build(c, t.boxes, a?.boxes, book, true, t.conf);
+    // read the cut-out back and check it says the book's title
+    const m = await matches(w, r._row, title);
+    r.q.m = +m.toFixed(2); if (m < .75) r.weak = true;
+    delete r._row; return r;
   }
   // boxes in the canvas's own pixels
   // `weak`: the cut-out is likely to look muddy or wrong, so the shelf should use a typeset spine instead
@@ -247,12 +255,30 @@ window.Lettering = (() => {
     const ti = compose(c, tBoxes, sh.w, sh.l, doPad);
     const au = aBoxes?.length ? compose(c, aBoxes, sh.w * .8, sh.l * .38, doPad) : null;
     const weak = ti.contrast < 2.2 || ti.ink < .03 || (conf != null && conf < 55);
-    return { title: ti.url, author: au?.url || null, bg: ti.bg, v: 2, tb: ti.boxes, ab: au?.boxes || null, weak, q: { c: +ti.contrast.toFixed(2), i: +ti.ink.toFixed(3), o: conf && Math.round(conf) } };
+    return { _row: ti.row, title: ti.url, author: au?.url || null, bg: ti.bg, v: 3, tb: ti.boxes, ab: au?.boxes || null, weak, q: { c: +ti.contrast.toFixed(2), i: +ti.ink.toFixed(3), o: conf && Math.round(conf) } };
+  }
+  // share of the title's words found when the cut-out is read back (small words count only if present)
+  async function matches(w, row, title) {
+    const big = document.createElement('canvas'), k = Math.max(1, 90 / row.height);
+    big.width = Math.round(row.width * k) + 40; big.height = Math.round(row.height * k) + 40;
+    const bx = big.getContext('2d'); bx.fillStyle = row.getContext('2d').getImageData(0, 0, 1, 1).data.slice(0, 3).reduce((s, v) => s + v.toString(16).padStart(2, '0'), '#');
+    bx.fillRect(0, 0, big.width, big.height); bx.drawImage(row, 20, 20, big.width - 40, big.height - 40);
+    const toks = tokens(title), key = toks.filter(t => !STOP.has(t)).length ? toks.filter(t => !STOP.has(t)) : toks;
+    let best = 0;
+    for (const psm of ['7', '6']) {
+      await w.setParameters({ tessedit_pageseg_mode: psm });
+      const { data } = await w.recognize(big);
+      const read = tokens(data.text), joined = read.join('');
+      const found = key.filter(t => read.some(r => (t.length <= 2 ? r === t : sim(t, r) >= .72)) || (t.length > 3 && joined.includes(t)));
+      best = Math.max(best, found.length / key.length); if (best >= 1) break;
+    }
+    return best;
   }
   // manual: a box, or a list of boxes (one per line of lettering), as fractions of the cover (0–1)
   function fromBoxes(img, tBox, aBox, book) {
     const c = canvasOf(img), f = b => b && [].concat(b).map(r => ({ x0: r.x0 * c.width, y0: r.y0 * c.height, x1: r.x1 * c.width, y1: r.y1 * c.height }));
-    return build(c, f(tBox), f(aBox), book, false); // a hand-drawn box already has its margin
+    const r = build(c, f(tBox), f(aBox), book, false); // a hand-drawn box already has its margin
+    delete r._row; return r;
   }
   return { auto, fromBoxes, ready: () => worker() };
 })();

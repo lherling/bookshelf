@@ -55,6 +55,7 @@ h2+.cap{text-align:center;margin:0}
 .bk{position:relative;border:0;padding:0;background:none;flex:none;display:block}
 .bk>*{display:flex;width:100%;height:100%;transform:translateY(var(--lift,0px)) rotate(var(--rot,0deg));transform-origin:bottom left;transition:transform .35s cubic-bezier(.2,.7,.3,1),opacity .25s}
 .bk:hover>*,.bk:focus-visible>*{--lift:-14px}
+.measuring .bk>*{transform:none!important;transition:none!important}
 .bk:focus-visible{outline:none}.bk:focus-visible>*{outline:2px solid var(--gold);outline-offset:3px}
 .bk.lean{margin-left:13px}.bk.lean>*{--rot:-3.2deg}
 .sp{position:relative;padding:14px 4px 12px;border-radius:2px 2px 1px 1px;writing-mode:vertical-rl;align-items:stretch;justify-content:space-between;gap:10px;
@@ -67,31 +68,24 @@ h2+.cap{text-align:center;margin:0}
  linear-gradient(var(--ac,var(--fg)),var(--ac,var(--fg))) 12% 10px/76% 1px no-repeat,linear-gradient(var(--ac,var(--fg)),var(--ac,var(--fg))) 12% calc(100% - 22px)/76% 1px no-repeat,
  repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(0,0,0,.025) 0 1px,transparent 1px 3px);opacity:.85}
 /* typeset spine, laid out like a publisher's: title and author in two columns from the head, imprint across the foot */
-.sp.pl{writing-mode:horizontal-tb;flex-direction:column;align-items:stretch;padding:16px 3px 9px;gap:6px}
-.sp.pl .tx{flex:1 1 auto;min-height:0;writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:.35em;overflow:hidden;padding-top:6px}
-.sp.pl .ti{line-height:1.08;text-align:start;max-inline-size:100%}
-.sp.pl .au{flex:none;white-space:nowrap;font:500 7.5px Karla,sans-serif;letter-spacing:.2em;text-transform:uppercase;opacity:.72;text-align:start}
-.sp .pub{flex:none;align-self:center;font:500 7.5px Karla,sans-serif;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;opacity:.6;line-height:1}
-.f-o{font-family:Oswald,sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.03em}
-.f-b{font-family:"Bebas Neue",sans-serif;letter-spacing:.05em}
-.f-f{font-family:"Libre Franklin",sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
-.f-l{font-family:"Libre Franklin",sans-serif;font-weight:300;text-transform:uppercase;letter-spacing:.14em}
-.f-c{font-family:"Cormorant Garamond",serif;font-weight:600;text-transform:uppercase;letter-spacing:.1em}
-.f-p{font-family:"Playfair Display",serif;font-weight:700}
-.f-t{font-family:"Courier Prime",monospace;font-weight:700;text-transform:uppercase}
-.f-a{font-family:"Abril Fatface",serif;text-transform:uppercase;letter-spacing:.03em}
-.f-d{font-family:"Bodoni Moda",serif;font-weight:700;letter-spacing:.02em}
-.f-s{font-family:"Zilla Slab",serif;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
-.f-g{font-family:Jost,sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.12em}
-.f-k{font-family:"Archivo Black",sans-serif;text-transform:uppercase}
-.f-m{font-family:"Space Mono",monospace;font-weight:700;letter-spacing:.02em}
-.f-n{font-family:"Cormorant Garamond",serif;font-weight:500;letter-spacing:.01em;font-size:1.12em}
-.f-h{font-family:Caveat,cursive;font-weight:700;font-size:1.2em}
-.f-i{font-family:"Cormorant Garamond",serif;font-weight:600;font-style:italic;font-size:1.1em}
-.sp.lt{writing-mode:horizontal-tb;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:12px 5px 11px}
+/* fixed zones: lettering only between the two bands, the imprint below the lower one */
+.sp.pl{writing-mode:horizontal-tb;flex-direction:column;align-items:stretch;padding:17px 3px 29px}
+/* plain block layout (not flex): the browser then reserves the true width of a title that wraps */
+.sp.pl .tx{flex:1 1 auto;min-height:0;writing-mode:vertical-rl;display:block;text-align:start}
+.sp.pl .ti{display:block;line-height:1.1}
+.sp.pl .au{display:block;margin-block-start:.5em;white-space:nowrap;font:500 7.5px Karla,sans-serif;letter-spacing:.2em;text-transform:uppercase;opacity:.72;text-align:start}
+.sp .pub{position:absolute;left:2px;right:2px;bottom:8px;text-align:center;overflow:hidden;font:500 7.5px Karla,sans-serif;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;opacity:.6;line-height:1}
+/* typefaces for spines, kept to a few quiet book faces */
+.f-n{font-family:"EB Garamond",Georgia,serif;font-weight:500;letter-spacing:.005em;font-size:1.06em}
+.f-c{font-family:"EB Garamond",Georgia,serif;font-weight:500;text-transform:uppercase;letter-spacing:.14em;font-size:.84em}
+.f-m{font-family:"Space Mono",monospace;font-weight:400;letter-spacing:.01em;font-size:.9em}
+.f-o{font-family:Oswald,sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.f-f{font-family:"Libre Franklin",sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:.92em}
+.f-l{font-family:"Libre Franklin",sans-serif;font-weight:300;text-transform:uppercase;letter-spacing:.16em;font-size:.84em}
+.sp.lt{writing-mode:horizontal-tb;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:15px 5px 15px}
 .sp.lt .lti{flex:0 1 auto;min-height:0;width:72%;height:auto;max-height:72%;object-fit:contain;object-position:top center}
 .sp.lt .lau{flex:none;max-width:56%;max-height:22%;object-fit:contain;margin-top:auto}
-.sp.lt::after{background-position:0 0,12% 8px,12% calc(100% - 6px),0 0,0 0}
+.sp.lt::after{background-position:0 0,12% 9px,12% calc(100% - 9px),0 0,0 0}
 .sp.lt .au{writing-mode:vertical-rl;margin-top:auto;font-size:.62em}
 .fo{position:relative;background:#d8d4cc;border-radius:2px 4px 4px 2px;box-shadow:1px 0 1px rgba(0,0,0,.15),10px 10px 22px -10px rgba(40,30,20,.5)}
 .fo::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(255,255,255,.18) 3%,transparent 8%);pointer-events:none}
@@ -100,7 +94,7 @@ h2+.cap{text-align:center;margin:0}
 .dim{opacity:.14}
 .new{animation:pop 1.6s ease}
 @keyframes pop{0%,40%{transform:translateY(-18px)}100%{transform:none}}
-.gc{display:flex;flex-direction:column;justify-content:space-between;padding:12% 10%;background:var(--bg);color:var(--fg);font:700 20px/1.1 "Playfair Display",Georgia,serif;text-align:left}
+.gc{display:flex;flex-direction:column;justify-content:space-between;padding:12% 10%;background:var(--bg);color:var(--fg);font:500 22px/1.1 "EB Garamond",Georgia,serif;text-align:left}
 .gc small{font:500 12px Karla,sans-serif;opacity:.85}
 footer{max-width:900px;margin:0 auto;padding:30px 20px 60px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:center;text-align:center}
 footer p{flex-basis:100%}
