@@ -18,7 +18,7 @@ function save() {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 const surname = a => (a || '').trim().split(/\s+/).pop() || '';
-const AUTO = 'nnnccmmofl'; // typefaces for typeset spines, picked per book (serif most often)
+const AUTO = 'nncsumy'; // typefaces for typeset spines, picked per book (serif a little more often)
 const PAL = [['#2f4858', '#e9dcc3'], ['#7b3f3a', '#f3e3cf'], ['#3e5a47', '#efe6d2'], ['#d8c7a3', '#3a2a1a'], ['#4a4063', '#ead9b8'], ['#1f2a36', '#d9b77a'], ['#b4553d', '#f6eadb'], ['#e9e2d3', '#7b3f3a']];
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // tidy any date into YYYY-MM (or YYYY) so the shelf sorts properly
@@ -246,7 +246,8 @@ function fit() {
   const spills = (el, box) => { const r = document.createRange(); r.selectNodeContents(el); const b = box.getBoundingClientRect();
     return [...r.getClientRects()].some(q => q.top < b.top - .5 || q.bottom > b.bottom + .5 || q.left < b.left - 2 || q.right > b.right + 2); };
   // measure books upright and at rest: a leaning or lifted book has a skewed outline
-  document.body.classList.add('measuring');
+  // (with animation off, so putting a leaning book back doesn't swing it)
+  document.body.classList.add('still', 'measuring');
   for (const tx of document.querySelectorAll('.sp.pl .tx')) {
     const sp = tx.parentNode, t = tx.querySelector('.ti'), au = tx.querySelector('.au'), pub = sp.querySelector('.pub');
     const H = tx.clientHeight, Wd = tx.clientWidth;
@@ -286,6 +287,8 @@ function fit() {
     if (pub) { let p = 7.5; pub.style.fontSize = p + 'px'; while (p > 5 && pub.scrollWidth > pub.clientWidth) { p -= .25; pub.style.fontSize = p + 'px'; } pub.style.visibility = pub.scrollWidth > pub.clientWidth ? 'hidden' : ''; }
   }
   document.body.classList.remove('measuring');
+  void document.body.offsetWidth; // settle the books back in place before animation comes back on
+  document.body.classList.remove('still');
 }
 function filter() {
   const q = $('#q').value.trim().toLowerCase();
