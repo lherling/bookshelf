@@ -194,6 +194,9 @@ const SORTS = {
 const SECS = [['reading', 'Currently reading'], ['read', 'Read'], ['want', 'Want to read']];
 let flash = null;
 
+// Each spine is built and fitted once, then reused while it looks the same: sorting only moves books,
+// and a background update only rebuilds the book it touched.
+const made = new Map(); // book id → { html, el }
 function render() {
   const cs = $('#case'), W = cs.clientWidth;
   S = W < 560 ? .78 : W < 860 ? .9 : W < 1200 ? 1 : 1.14;
@@ -203,13 +206,27 @@ function render() {
     const list = books().filter(b => b.status === st);
     if (st === 'read') list.sort(SORTS[$('#sort').value]); else list.sort((a, b) => (b.added || 0) - (a.added || 0));
     html += `<section class="sec"><h2>${name}</h2><p class="cap">${list.length === 1 ? '1 book' : list.length + ' books'}</p>
-      <div class="shelf" data-s="${st}">${list.length ? `<div class="row">${list.map(item).join('')}</div>` : '<p class="empty">Nothing on this shelf yet</p>'}</div>
+      <div class="shelf" data-s="${st}">${list.length ? `<div class="row" data-row="${st}"></div>` : '<p class="empty">Nothing on this shelf yet</p>'}</div>
       <div class="ledge"></div><div class="shade"></div></section>`;
   }
   cs.innerHTML = html;
+  const tpl = document.createElement('template'), fresh = [], seen = new Set();
+  for (const [st] of SECS) {
+    const row = cs.querySelector(`[data-row="${st}"]`); if (!row) continue;
+    const list = books().filter(b => b.status === st);
+    if (st === 'read') list.sort(SORTS[$('#sort').value]); else list.sort((a, b) => (b.added || 0) - (a.added || 0));
+    const frag = document.createDocumentFragment();
+    for (const b of list) {
+      const h = item(b); let m = made.get(b.id); seen.add(b.id);
+      if (!m || m.html !== h) { tpl.innerHTML = h; m = { html: h, el: tpl.content.firstElementChild }; made.set(b.id, m); fresh.push(m.el); }
+      frag.append(m.el);
+    }
+    row.append(frag);
+  }
+  for (const id of made.keys()) if (!seen.has(id)) made.delete(id);
   for (const el of cs.querySelectorAll('.shelf')) { el.scrollLeft = keep[el.dataset.s] || 0; edges(el); el.addEventListener('scroll', () => edges(el), { passive: true }); }
   if (flash) cs.querySelector(`[data-id="${CSS.escape(flash)}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  fit();
+  fit(fresh);
   const read = books().filter(b => b.status === 'read'), rated = read.filter(b => b.rating), yr = String(new Date().getFullYear());
   const avg = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length).toFixed(1) : '–';
   $('#stats').innerHTML = `<b>${read.length}</b> read · <b>${read.filter(b => (b.finished || '').startsWith(yr)).length}</b> this year · average <b>${avg}</b> ★ · <b>${books().filter(b => b.status === 'want').length}</b> to read`;
@@ -241,14 +258,15 @@ addEventListener('pointerup', () => { if (drag) drag.sh.classList.remove('drag')
 $('#case').addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
 for (const p of document.querySelectorAll('[data-sort]')) p.addEventListener('click', () => { $('#sort').value = p.dataset.sort; render(); });
 // shrink each spine's lettering until the whole title fits
-function fit() {
+function fit(els = document.querySelectorAll('#case .bk')) {
+  const txs = [...els].flatMap(el => [...el.querySelectorAll('.sp.pl .tx')]); if (!txs.length) return;
   // glyph boxes run a little wider than their column, so sideways they get 2px of slack
   const spills = (el, box) => { const r = document.createRange(); r.selectNodeContents(el); const b = box.getBoundingClientRect();
     return [...r.getClientRects()].some(q => q.top < b.top - .5 || q.bottom > b.bottom + .5 || q.left < b.left - 2 || q.right > b.right + 2); };
   // measure books upright and at rest: a leaning or lifted book has a skewed outline
   // (with animation off, so putting a leaning book back doesn't swing it)
   document.body.classList.add('still', 'measuring');
-  for (const tx of document.querySelectorAll('.sp.pl .tx')) {
+  for (const tx of txs) {
     const sp = tx.parentNode, t = tx.querySelector('.ti'), au = tx.querySelector('.au'), pub = sp.querySelector('.pub');
     const H = tx.clientHeight, Wd = tx.clientWidth;
     // Try giving the author more or less of the spine and keep the split that reads best:
@@ -295,12 +313,12 @@ function fit() {
 const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function filter(fromTyping) {
   const words = fold($('#q').value).split(/\s+/).filter(Boolean);
-  let total = 0;
+  let total = 0; const byId = new Map(books().map(b => [b.id, b]));
   for (const sec of document.querySelectorAll('#case .sec')) {
     const sh = sec.querySelector('.shelf'), cap = sec.querySelector('.cap'), els = [...sh.querySelectorAll('[data-id]')];
     let n = 0;
     for (const el of els) {
-      const b = books().find(x => x.id === el.dataset.id), hay = fold(b.title + ' ' + b.author);
+      const b = byId.get(el.dataset.id), hay = fold(b.title + ' ' + b.author);
       const hit = words.every(w => hay.includes(w)); el.hidden = !hit; if (hit) n++;
     }
     total += n;
@@ -328,7 +346,7 @@ function openBook(id) {
 function fontPicker() {
   const b = cur, use = !!(b.useLetter && b.letter);
   const it = item({ ...b, status: 'read' }).replace(/ data-id="[^"]*"/, '').replace(' new"', '"').replace(' lean', '').replace(/^<button/, '<div').replace(/<\/button>$/, '</div>');
-  $('#sprev').innerHTML = it; fit();
+  $('#sprev').innerHTML = it; fit([$('#sprev')]);
   $('#lstat').textContent = use ? 'Lettering from the cover.' : b.lpending ? 'Looking for the title on the cover…' : b.letter?.weak && !b.letterPick ? "The cover lettering didn't come out cleanly, so this spine is typeset." : b.letter ? 'Typeset spine.' : "Couldn't find the title on this cover, so this spine is typeset.";
   $('#lmark').textContent = b.letter ? 'Redo from the cover' : 'Mark the title on the cover';
   $('#lmark').hidden = !coverUrl(b, 'L') || b.noCover;
@@ -581,5 +599,5 @@ let lastW = 0;
 // which could otherwise feed back: redraw → scrollbar appears → narrower → redraw …
 let rzT = 0;
 new ResizeObserver(() => { const w = $('#case').clientWidth; if (Math.abs(w - lastW) > 24) { lastW = w; clearTimeout(rzT); rzT = setTimeout(render, 120); } }).observe($('#case'));
-document.fonts?.ready.then(fit);
+document.fonts?.ready.then(() => fit()); // refit every spine once the real typefaces are in
 }
