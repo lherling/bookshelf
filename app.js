@@ -290,12 +290,27 @@ function fit() {
   void document.body.offsetWidth; // settle the books back in place before animation comes back on
   document.body.classList.remove('still');
 }
-function filter() {
-  const q = $('#q').value.trim().toLowerCase();
-  for (const el of document.querySelectorAll('#case [data-id]')) {
-    const b = books().find(x => x.id === el.dataset.id);
-    el.classList.toggle('dim', !!q && !(b.title + ' ' + b.author).toLowerCase().includes(q));
+// Search shortlists: each shelf shows only the books that match, from its start, and shelves with none step aside.
+// Every word typed must appear in the title or author; accents and case are ignored ("marquez" finds Márquez).
+const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function filter(fromTyping) {
+  const words = fold($('#q').value).split(/\s+/).filter(Boolean);
+  let total = 0;
+  for (const sec of document.querySelectorAll('#case .sec')) {
+    const sh = sec.querySelector('.shelf'), cap = sec.querySelector('.cap'), els = [...sh.querySelectorAll('[data-id]')];
+    let n = 0;
+    for (const el of els) {
+      const b = books().find(x => x.id === el.dataset.id), hay = fold(b.title + ' ' + b.author);
+      const hit = words.every(w => hay.includes(w)); el.hidden = !hit; if (hit) n++;
+    }
+    total += n;
+    cap.dataset.all ??= cap.textContent;
+    cap.textContent = words.length ? `${n} of ${els.length}` : cap.dataset.all;
+    sec.hidden = words.length > 0 && n === 0;
+    if (fromTyping) sh.scrollLeft = 0;
+    edges(sh);
   }
+  $('#nomatch').hidden = !words.length || total > 0;
 }
 function change() { save(); render(); }
 
@@ -536,7 +551,8 @@ $('#clr').addEventListener('click', () => {
 
 // ---------- boot
 $('#case').addEventListener('click', e => { const el = e.target.closest('[data-id]'); if (el) openBook(el.dataset.id); });
-$('#q').addEventListener('input', filter);
+$('#q').addEventListener('input', () => filter(true));
+$('#q').addEventListener('keydown', e => { if (e.key === 'Escape') { $('#q').value = ''; filter(true); } });
 $('#sort').addEventListener('change', render);
 for (const b of books()) {
   if (b.finished) b.finished = normDate(b.finished);
@@ -561,6 +577,9 @@ document.addEventListener('error', e => {
   const b = books().find(x => x.id === host.dataset.id); if (b) img.outerHTML = coverHTML({ ...b, cover: '', coverId: null, isbn: null });
 }, true);
 let lastW = 0;
-new ResizeObserver(() => { const w = $('#case').clientWidth; if (w !== lastW) { lastW = w; render(); } }).observe($('#case'));
+// redraw only on a real change of width (a window resize or phone rotation), never for a scrollbar's worth,
+// which could otherwise feed back: redraw → scrollbar appears → narrower → redraw …
+let rzT = 0;
+new ResizeObserver(() => { const w = $('#case').clientWidth; if (Math.abs(w - lastW) > 24) { lastW = w; clearTimeout(rzT); rzT = setTimeout(render, 120); } }).observe($('#case'));
 document.fonts?.ready.then(fit);
 }
