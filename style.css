@@ -33,7 +33,7 @@ h2{font:500 clamp(28px,3.4vw,36px)/1 "Cormorant Garamond",Georgia,serif;margin:0
 h2 small{font:500 15px Manrope,sans-serif;color:var(--mute)}
 .row{display:flex;align-items:flex-end;justify-content:center;gap:3px}
 .empty{color:var(--mute);text-align:center;margin:0 0 40px}
-.sp{position:relative;border:0;padding:12px 4px 10px;border-radius:2px 2px 1px 1px;writing-mode:vertical-rl;display:flex;align-items:stretch;justify-content:space-between;gap:10px;overflow:hidden;
+.sp{position:relative;border:0;padding:12px 4px 10px;border-radius:2px 2px 1px 1px;writing-mode:vertical-rl;display:flex;align-items:stretch;justify-content:space-between;gap:10px;
  background:linear-gradient(180deg,rgba(255,214,160,.20),rgba(255,214,160,0) 30%,rgba(0,0,0,0) 80%,rgba(0,0,0,.18)),
  linear-gradient(90deg,rgba(0,0,0,.38),rgba(255,255,255,.10) 11%,rgba(255,255,255,0) 30%,rgba(0,0,0,0) 74%,rgba(0,0,0,.34)),var(--bg);
  color:var(--fg);box-shadow:9px 3px 12px -2px rgba(0,0,0,.55);transition:transform .25s ease,opacity .25s}
@@ -54,13 +54,15 @@ h2 small{font:500 15px Manrope,sans-serif;color:var(--mute)}
 .f-h{font-family:Caveat,cursive;font-weight:700;font-size:1.2em}
 .f-i{font-family:"Cormorant Garamond",serif;font-weight:600;font-style:italic;font-size:1.1em}
 .sp.lt{writing-mode:horizontal-tb;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:10px 5px 9px}
-.sp.lt .lti{flex:0 1 auto;min-height:0;width:100%;height:auto;max-height:72%;object-fit:contain;object-position:top center}
-.sp.lt .lau{flex:none;max-width:100%;max-height:24%;object-fit:contain;margin-top:auto}
+.sp.lt .lti{flex:0 1 auto;min-height:0;width:72%;height:auto;max-height:72%;object-fit:contain;object-position:top center}
+.sp.lt .lau{flex:none;max-width:56%;max-height:22%;object-fit:contain;margin-top:auto}
 .sp.lt .au{writing-mode:vertical-rl;margin-top:auto;font-size:.62em}
 .sp:hover,.sp:focus-visible{transform:translateY(-10px)}
-.fo{border:0;padding:0;background:#3a2516;margin:0 clamp(8px,2vw,22px);transition:transform .25s ease,opacity .25s;box-shadow:12px 6px 18px -4px rgba(0,0,0,.6);border-radius:2px 4px 4px 2px;position:relative;overflow:hidden}
-.fo::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.28),rgba(255,255,255,.12) 3%,transparent 7%),linear-gradient(180deg,rgba(255,214,160,.16),transparent 40%);pointer-events:none}
-.fo img,.fo .gc{width:100%;height:100%}.fo img{display:block;object-fit:cover}
+/* a book that lifts keeps the space it left under the pointer, so it doesn't drop back and bob */
+.sp::before,.fo::before{content:"";position:absolute;left:0;right:0;top:100%;height:12px}
+.fo{border:0;padding:0;background:#3a2516;margin:0 clamp(8px,2vw,22px);transition:transform .25s ease,opacity .25s;box-shadow:12px 6px 18px -4px rgba(0,0,0,.6);border-radius:2px 4px 4px 2px;position:relative}
+.fo::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,rgba(0,0,0,.28),rgba(255,255,255,.12) 3%,transparent 7%),linear-gradient(180deg,rgba(255,214,160,.16),transparent 40%);pointer-events:none}
+.fo img,.fo .gc{width:100%;height:100%;border-radius:inherit;overflow:hidden}.fo img{display:block;object-fit:cover}
 .fo:hover,.fo:focus-visible{transform:translateY(-8px)}
 .dim{opacity:.15}
 .new{animation:pop 1.6s ease}

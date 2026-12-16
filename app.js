@@ -129,7 +129,7 @@ async function lpump() {
     const id = lq.shift(), b = books().find(x => x.id === id); if (!b) continue;
     try {
       const img = await loadImg(coverUrl(b, 'L'));
-      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (b.useLetter !== false) b.useLetter = true; } b.letterTried = true; }
+      if (img) { const r = await Lettering.auto(img, b); if (r) { b.letter = r; if (b.useLetter !== false) b.useLetter = true; } else if (b.letter) b.letter.v = 2; b.letterTried = true; }
     } catch (e) { console.warn('lettering failed', b.title, e); b.letterTried = true; }
     delete b.lpending; save(); soon();
     if (cur === b) fontPicker();
@@ -262,7 +262,7 @@ async function startMark() {
 }
 function markStep() {
   const n = mk.boxes[mk.step].length;
-  $('#mstep').textContent = mk.step === 'title' ? 'Drag a box around the title. If it runs over several lines, draw one box per line.' : "Now drag a box around the author's name, or skip this.";
+  $('#mstep').textContent = mk.step === 'title' ? 'Drag a box around the title. One box is fine if it runs over several lines: the spine puts it on one line.' : "Now drag a box around the author's name, or skip this.";
   $('#mnext').textContent = mk.step === 'title' ? 'Next: author' : n ? 'Done' : 'Skip';
   $('#mnext').disabled = mk.step === 'title' && !n;
   $('#mk').innerHTML = ['title', 'author'].flatMap(s => mk.boxes[s].map(r => `<div class="box${s === 'author' ? ' au' : ''}" style="left:${r.x0 * 100}%;top:${r.y0 * 100}%;width:${(r.x1 - r.x0) * 100}%;height:${(r.y1 - r.y0) * 100}%"></div>`)).join('');
@@ -463,6 +463,11 @@ for (const b of books()) {
     const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
     if (s) { b.letterTried = true; if (s.letter) { b.letter = s.letter; b.useLetter = !b.font || b.font === s.font; } }
     else if (b.font) b.useLetter = false; // a typeface you picked yourself stays
+  }
+  // older lettering kept the cover's line breaks: redo it on one line (a failed redo keeps the old one)
+  if (b.letter && b.letter.v !== 2) {
+    const s = b.starter && (window.SEED || []).find(x => x.id === b.id);
+    if (s?.letter) b.letter = s.letter; else delete b.letterTried;
   }
 }
 save();

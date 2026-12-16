@@ -118,31 +118,97 @@ window.Lettering = (() => {
     const med = a => a.sort((p, q) => p - q)[a.length >> 1];
     return '#' + ch.map(a => med(a).toString(16).padStart(2, '0')).join('');
   }
-  // Lay the cover's lines out either as they sit on the cover, or end to end on one line,
-  // whichever gives bigger lettering on a spine of this shape; then turn it to run down the spine.
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  // A box can hold several lines of lettering (a hand-drawn box round a stacked title, say).
+  // Rows with no ink split it into one box per line; specks such as the dot of an i stay with their line.
+  function splitLines(c, b) {
+    const W = c.width, d = c.data || (c.data = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, c.height).data);
+    const [R, G, B] = rgb(edgeColour(c, b));
+    const x0 = Math.max(0, Math.round(b.x0)), x1 = Math.min(W, Math.round(b.x1)), y0 = Math.max(0, Math.round(b.y0)), y1 = Math.min(c.height, Math.round(b.y1));
+    const isInk = i => Math.abs(d[i] - R) + Math.abs(d[i + 1] - G) + Math.abs(d[i + 2] - B) > 90;
+    const rowInk = y => { let n = 0; for (let x = x0; x < x1; x++) if (isInk((y * W + x) * 4)) n++; return n / Math.max(1, x1 - x0) > .012; };
+    let runs = [], s = -1;
+    for (let y = y0; y <= y1; y++) {
+      const on = y < y1 && rowInk(y);
+      if (on && s < 0) s = y; else if (!on && s >= 0) { runs.push([s, y]); s = -1; }
+    }
+    if (!runs.length) return [b];
+    // close tiny gaps (anti-aliasing, thin strokes) and fold small runs into the nearest line
+    const tall = Math.max(...runs.map(r => r[1] - r[0]));
+    for (let i = runs.length - 1; i > 0; i--) if (runs[i][0] - runs[i - 1][1] < Math.max(2, tall * .06)) { runs[i - 1][1] = runs[i][1]; runs.splice(i, 1); }
+    const big = () => Math.max(...runs.map(r => r[1] - r[0]));
+    for (let i = 0; i < runs.length && runs.length > 1;) {
+      const r = runs[i], up = runs[i - 1], dn = runs[i + 1], gUp = up ? r[0] - up[1] : 1e9, gDn = dn ? dn[0] - r[1] : 1e9;
+      if (r[1] - r[0] >= big() * .4 || Math.min(gUp, gDn) > big() * .2) { i++; continue; }
+      const into = gUp <= gDn ? i - 1 : i + 1;
+      const t = runs[into]; t[0] = Math.min(t[0], r[0]); t[1] = Math.max(t[1], r[1]); runs.splice(i, 1); i = 0;
+    }
+    if (runs.length < 2) return [b];
+    // each line trimmed to its own ink, with a little margin
+    return runs.map(([a, z]) => {
+      let l = x1, r = x0;
+      for (let y = a; y < z; y++) for (let x = x0; x < x1; x++) if (isInk((y * W + x) * 4)) { if (x < l) l = x; if (x >= r) r = x + 1; }
+      const h = z - a, m = h * .14;
+      return { x0: Math.max(b.x0, l - m), y0: Math.max(b.y0, a - h * .18), x1: Math.min(b.x1, r + m), y1: Math.min(b.y1, z + h * .18) };
+    });
+  }
+  // Drop what isn't lettering: bits of picture that reach in from the edge of the crop, and dust.
+  // Faint pixels stay only right next to a letter, so their soft edges survive.
+  // `inner` is the lettering's own box; anything that reaches the outer margin came from elsewhere on the cover
+  function clean(d, w, h, inner, lineH) {
+    const n = w * h, lab = new Int32Array(n).fill(-1), solid = i => d[i * 4 + 3] > 60, comps = [];
+    for (let i = 0; i < n; i++) {
+      if (lab[i] >= 0 || !solid(i)) continue;
+      const id = comps.length, st = [i], c = { area: 0, edge: false, px: [] }; lab[i] = id;
+      while (st.length) {
+        const p = st.pop(), x = p % w, y = (p - x) / w; c.area++; c.px.push(p);
+        if ((x === 0 && inner.x0 > 0) || (y === 0 && inner.y0 > 0) || (x === w - 1 && inner.x1 < w) || (y === h - 1 && inner.y1 < h)) c.edge = true;
+        if (x >= inner.x0 && x < inner.x1 && y >= inner.y0 && y < inner.y1) { c.in = true; c.inArea = (c.inArea || 0) + 1; }
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const q = ny * w + nx; if (lab[q] < 0 && solid(q)) { lab[q] = id; st.push(q); }
+        }
+      }
+      comps.push(c);
+    }
+    const total = comps.filter(c => c.in).reduce((s, c) => s + c.area, 0), dust = Math.max(4, lineH * lineH * .002);
+    const keep = new Uint8Array(n);
+    for (const c of comps) if (c.in && !(c.area < dust || (c.edge && c.area < total * .3 && c.inArea < c.area * .6))) for (const p of c.px) keep[p] = 1;
+    const near = new Uint8Array(n), r = 2;
+    for (let p = 0; p < n; p++) if (keep[p]) { const x = p % w, y = (p - x) / w; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < w && ny < h) near[ny * w + nx] = 1; } }
+    for (let p = 0; p < n; p++) if (!keep[p] && !(near[p] && !solid(p))) d[p * 4 + 3] = 0;
+  }
+  // Lay the cover's lines end to end on one line, as a spine has it, each at its size on the cover,
+  // then turn it to run down the spine.
   function compose(c, boxes, spineW, spineL, doPad = true) {
+    boxes = boxes.flatMap(b => splitLines(c, b));
     if (doPad) boxes = boxes.map(b => pad(grow(c, { ...b }), c));
-    const u = { x0: Math.min(...boxes.map(b => b.x0)), y0: Math.min(...boxes.map(b => b.y0)), x1: Math.max(...boxes.map(b => b.x1)), y1: Math.max(...boxes.map(b => b.y1)) };
-    const H = Math.max(...boxes.map(b => b.y1 - b.y0));
-    const rowW = boxes.reduce((s, b) => s + (b.x1 - b.x0) * H / (b.y1 - b.y0), 0) + H * .35 * (boxes.length - 1);
-    const fitScale = (w, h) => Math.min(spineW / h, spineL / w);
-    const single = boxes.length > 1 && fitScale(rowW, H) > fitScale(u.x1 - u.x0, u.y1 - u.y0) * 1.15;
-    const W = single ? rowW : u.x1 - u.x0, Ht = single ? H : u.y1 - u.y0;
-    const k = Math.min(1, (spineL * 1.7) / W, (spineW * 1.7) / Ht); // extra pixels for sharp screens
-    const out = document.createElement('canvas'); out.width = Math.max(1, Math.round(Ht * k)); out.height = Math.max(1, Math.round(W * k));
-    const x = out.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
+    const H = Math.max(...boxes.map(b => b.y1 - b.y0)), gap = H * .3;
+    const W = boxes.reduce((s, b) => s + (b.x1 - b.x0), 0) + gap * (boxes.length - 1);
+    const k = Math.min(1, (spineL * 1.7) / W, (spineW * 1.7) / H); // extra pixels for sharp screens
+    const out = document.createElement('canvas'); out.width = Math.max(1, Math.round(H * k)); out.height = Math.max(1, Math.round(W * k));
+    const x = out.getContext('2d'); x.imageSmoothingQuality = 'high';
     x.translate(out.width, 0); x.rotate(Math.PI / 2); x.scale(k, k);
-    if (single) {
-      let cx = 0;
-      for (const b of boxes) { const s = H / (b.y1 - b.y0), w = (b.x1 - b.x0) * s; x.drawImage(c, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, cx, 0, w, H); cx += w + H * .35; }
-    } else x.drawImage(c, u.x0, u.y0, W, Ht, 0, 0, W, Ht);
-    // lift the letters off the cover: anything close to the surrounding colour becomes see-through,
-    // so texture or photo behind the title doesn't show as a patch on the spine
-    const bg = edgeColour(c, single ? boxes[0] : u), R = parseInt(bg.slice(1, 3), 16), G = parseInt(bg.slice(3, 5), 16), B = parseInt(bg.slice(5, 7), 16);
-    const id = x.getImageData(0, 0, out.width, out.height), d = id.data;
-    for (let i = 0; i < d.length; i += 4) { const dist = Math.abs(d[i] - R) + Math.abs(d[i + 1] - G) + Math.abs(d[i + 2] - B); d[i + 3] = Math.round(d[i + 3] * Math.min(1, Math.max(0, (dist - 45) / 70))); }
-    x.putImageData(id, 0, 0);
-    return { url: out.toDataURL('image/webp', .84), bg };
+    let cx = 0;
+    for (const b of boxes) {
+      // lift each line off the cover: anything close to the colour around it becomes see-through,
+      // so texture or photo behind the title doesn't show as a patch on the spine
+      // worked on with a margin of cover round it, so a picture reaching in from outside can be told from a letter
+      const bw = Math.max(1, Math.round(b.x1 - b.x0)), bh = Math.max(1, Math.round(b.y1 - b.y0)), m = Math.round(bh * .3);
+      const e = { x0: Math.max(0, Math.round(b.x0) - m), y0: Math.max(0, Math.round(b.y0) - m) };
+      e.x1 = Math.min(c.width, Math.round(b.x0) + bw + m); e.y1 = Math.min(c.height, Math.round(b.y0) + bh + m);
+      const ew = e.x1 - e.x0, eh = e.y1 - e.y0;
+      const t = document.createElement('canvas'); t.width = ew; t.height = eh;
+      const tx = t.getContext('2d', { willReadFrequently: true }); tx.drawImage(c, e.x0, e.y0, ew, eh, 0, 0, ew, eh);
+      const [R, G, B] = rgb(edgeColour(c, b)), id = tx.getImageData(0, 0, ew, eh), d = id.data;
+      for (let i = 0; i < d.length; i += 4) { const dist = Math.abs(d[i] - R) + Math.abs(d[i + 1] - G) + Math.abs(d[i + 2] - B); d[i + 3] = Math.round(d[i + 3] * Math.min(1, Math.max(0, (dist - 45) / 70))); }
+      const ix = Math.round(b.x0) - e.x0, iy = Math.round(b.y0) - e.y0;
+      clean(d, ew, eh, { x0: ix, y0: iy, x1: ix + bw, y1: iy + bh }, bh);
+      tx.putImageData(id, 0, 0);
+      x.drawImage(t, ix, iy, bw, bh, cx, (H - bh) / 2, bw, bh); cx += bw + gap;
+    }
+    const fr = b => ({ x0: b.x0 / c.width, y0: b.y0 / c.height, x1: b.x1 / c.width, y1: b.y1 / c.height });
+    return { url: out.toDataURL('image/webp', .84), bg: edgeColour(c, boxes[0]), boxes: boxes.map(fr) };
   }
 
   // Spine shape at full size, used to choose the layout
@@ -171,7 +237,7 @@ window.Lettering = (() => {
     const sh = shape(book.pages);
     const ti = compose(c, tBoxes, sh.w, sh.l, doPad);
     const au = aBoxes?.length ? compose(c, aBoxes, sh.w * .8, sh.l * .38, doPad) : null;
-    return { title: ti.url, author: au?.url || null, bg: ti.bg };
+    return { title: ti.url, author: au?.url || null, bg: ti.bg, v: 2, tb: ti.boxes, ab: au?.boxes || null };
   }
   // manual: a box, or a list of boxes (one per line of lettering), as fractions of the cover (0–1)
   function fromBoxes(img, tBox, aBox, book) {
