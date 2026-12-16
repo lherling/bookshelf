@@ -242,27 +242,47 @@ $('#case').addEventListener('click', e => { if (dragged) { e.stopPropagation(); 
 for (const p of document.querySelectorAll('[data-sort]')) p.addEventListener('click', () => { $('#sort').value = p.dataset.sort; render(); });
 // shrink each spine's lettering until the whole title fits
 function fit() {
-  // true if any of el's text spills outside box (with a hair of tolerance)
-  // (glyph boxes run a little wider than their column, so sideways they get 2px of slack inside the spine's margin)
+  // glyph boxes run a little wider than their column, so sideways they get 2px of slack
   const spills = (el, box) => { const r = document.createRange(); r.selectNodeContents(el); const b = box.getBoundingClientRect();
     return [...r.getClientRects()].some(q => q.top < b.top - .5 || q.bottom > b.bottom + .5 || q.left < b.left - 2 || q.right > b.right + 2); };
-  const glyphs = el => { const r = document.createRange(); r.selectNodeContents(el); return [...r.getClientRects()]; };
-  const touch = (p, q) => { const B = glyphs(q); return glyphs(p).some(x => B.some(y => x.left < y.right + 1 && y.left < x.right + 1 && x.top < y.bottom && y.top < x.bottom)); };
   // measure books upright and at rest: a leaning or lifted book has a skewed outline
   document.body.classList.add('measuring');
   for (const tx of document.querySelectorAll('.sp.pl .tx')) {
     const sp = tx.parentNode, t = tx.querySelector('.ti'), au = tx.querySelector('.au'), pub = sp.querySelector('.pub');
-    let fs = parseFloat(getComputedStyle(sp).fontSize); t.style.fontSize = fs + 'px';
-    if (au) {
-      let afs = Math.max(7, fs * .5); au.style.fontSize = afs + 'px';
-      while (afs > 5.5 && au.offsetHeight > tx.clientHeight * .7) { afs -= .25; au.style.fontSize = afs + 'px'; }
+    const H = tx.clientHeight, Wd = tx.clientWidth;
+    // Try giving the author more or less of the spine and keep the split that reads best:
+    // the title as large as possible, the author not too small. Each try: author first, then the title in what's left.
+    const tryLayout = lim => {
+      let auLen = 0, as = 0;
+      if (au) {
+        au.style.display = ''; const gap = Math.max(10, H * .06); let fits = false;
+        as = Math.min(12.5, Math.max(8.5, Wd * .26));
+        while (as >= 6.5) {
+          au.style.fontSize = as + 'px'; au.style.whiteSpace = 'nowrap'; au.style.maxHeight = '';
+          if (au.offsetHeight <= lim && au.offsetWidth <= Wd + 2) { fits = true; break; }
+          au.style.whiteSpace = 'normal'; au.style.maxHeight = lim + 'px';
+          if (au.scrollHeight <= lim + 1 && au.offsetWidth <= Math.min(Wd + 2, as * 1.3 * 2 + 2)) { fits = true; break; }
+          as -= .5;
+        }
+        if (fits) auLen = au.offsetHeight + gap; else { au.style.display = 'none'; as = 0; }
+      }
+      const Ht = H - auLen; t.style.maxHeight = Ht + 'px';
+      let fs = Math.min(30, Wd * .62);
+      const ok = () => t.offsetWidth <= Wd + 2 && t.scrollHeight <= Ht + 1 && t.offsetWidth <= fs * 1.1 * 2 + 2 && !spills(t, tx);
+      t.style.fontSize = fs + 'px';
+      while (fs > 6 && !ok()) { fs -= .5; t.style.fontSize = fs + 'px'; }
+      return { lim, fs, as, ok: ok(), score: fs + .8 * Math.min(as, 11) };
+    };
+    const tries = au ? [H * .42, H * .32, H * .24].map(tryLayout).filter(r => r.ok) : [tryLayout(0)].filter(r => r.ok);
+    const best = tries.sort((p, q) => q.score - p.score)[0];
+    if (best) { if (au) tryLayout(best.lim); }
+    else {
+      // a very thin book with a long title: the title gets the whole spine rather than anything overlapping
+      if (au) au.style.display = 'none';
+      t.style.maxHeight = H + 'px'; let fs = Math.min(30, Wd * .62); t.style.fontSize = fs + 'px';
+      const ok2 = () => t.offsetWidth <= Wd + 2 && t.scrollHeight <= H + 1 && !spills(t, tx);
+      while (fs > 5 && !ok2()) { fs -= .5; t.style.fontSize = fs + 'px'; }
     }
-    // a long title may take two columns; past that, or if anything still spills, it gets smaller
-    const auOn = () => au && au.style.display !== 'none';
-    const bad = () => t.offsetWidth > fs * 2.5 || spills(t, tx) || (auOn() && (spills(au, tx) || touch(au, t)));
-    while (fs > 7 && bad()) { fs -= .5; t.style.fontSize = fs + 'px'; }
-    // very thin book, long title: give the title the whole spine rather than let anything overlap
-    if (au && bad()) { au.style.display = 'none'; while (fs > 6 && bad()) { fs -= .5; t.style.fontSize = fs + 'px'; } }
     if (pub) { let p = 7.5; pub.style.fontSize = p + 'px'; while (p > 5 && pub.scrollWidth > pub.clientWidth) { p -= .25; pub.style.fontSize = p + 'px'; } pub.style.visibility = pub.scrollWidth > pub.clientWidth ? 'hidden' : ''; }
   }
   document.body.classList.remove('measuring');
